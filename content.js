@@ -841,12 +841,21 @@ function setPopoteDbBadgeState(badge, exists, opts) {
   const options = opts || {};
   const matchedTitle = options.matchedTitle || "";
   if (exists) {
+    const modifiedAt = options.matchedRecipe?.updatedAt
+      || options.matchedRecipe?.modifiedAt
+      || options.matchedRecipe?.lastModifiedAt
+      || "";
+    const modifiedDate = modifiedAt ? new Date(modifiedAt) : null;
+    const formattedDate = modifiedDate && Number.isFinite(modifiedDate.getTime())
+      ? modifiedDate.toLocaleDateString("fr-FR")
+      : "";
     badge.dataset.popoteInDb = "1";
     badge.style.setProperty("background", "#dcfce7", "important");
     badge.style.setProperty("border-color", "#86efac", "important");
     badge.style.setProperty("color", "#166534", "important");
-    badge.textContent = "✅ Dans la base Popote";
-    badge.title = "Présente dans Firestore" + (matchedTitle ? " : " + matchedTitle : "");
+    badge.textContent = "✅ Dans la base Popote" + (formattedDate ? " · modifiée le " + formattedDate : " · date non renseignée");
+    badge.title = "Présente dans Firestore" + (matchedTitle ? " : " + matchedTitle : "")
+      + (formattedDate ? " · dernière modification : " + modifiedDate.toLocaleString("fr-FR") : " · date de modification indisponible");
   } else {
     badge.dataset.popoteInDb = "0";
     badge.style.setProperty("background", "#f1f5f9", "important");
@@ -951,7 +960,10 @@ function mountModalComponent(containerRoot) {
           setPopoteActionButtonState(bar.__popoteBtn, true, Object.assign({}, bar.__popoteBtnOpts, { matchedTitle: matchedTitle }));
         }
         Array.from(containerRoot.querySelectorAll(".popote-modal-db-badge")).forEach(function(b) {
-          setPopoteDbBadgeState(b, exists, { matchedTitle: matchedTitle });
+          setPopoteDbBadgeState(b, exists, {
+            matchedTitle: matchedTitle,
+            matchedRecipe: check && check.matchedRecipe
+          });
         });
       })
       .catch(function() {});
@@ -1087,6 +1099,37 @@ function findRecipeCardContainers() {
         break;
       }
       cur = cur.parentElement;
+    }
+  }
+
+  if (/\/store(?:\/|$)/i.test(window.location.pathname)) {
+    const recipeLinks = Array.from(document.querySelectorAll('a[href*="/recipes/"], a[href*="/recipe/"]'));
+    for (const link of recipeLinks) {
+      if (!link.href || isInsideModalDialog(link)) continue;
+      let cur = link.parentElement;
+      for (let depth = 0; depth < 8 && cur && cur !== document.body; depth++) {
+        if (isInsideModalDialog(cur) || cur.closest(".popote-db-badge, .popote-card-wrap, .popote-box-banner")) break;
+        const overlapsExistingCard = Array.from(cards).some((existing) =>
+          existing === cur || existing.contains?.(cur) || cur.contains?.(existing)
+        );
+        if (overlapsExistingCard) break;
+        const recipeUrls = new Set(
+          Array.from(cur.querySelectorAll('a[href*="/recipes/"], a[href*="/recipe/"]'))
+            .map((recipeLink) => recipeLink.href)
+        );
+        const rect = cur.getBoundingClientRect();
+        if (
+          recipeUrls.size === 1 &&
+          cur.querySelector("img") &&
+          cleanText(cur.innerText || "").length > 15 &&
+          rect.height > 100 &&
+          rect.width > 120
+        ) {
+          cards.add(cur);
+          break;
+        }
+        cur = cur.parentElement;
+      }
     }
   }
 
@@ -1384,7 +1427,7 @@ async function refreshStoreCardsPresenceInDb(force) {
         setPopoteActionButtonState(btn, !!matched, Object.assign({}, btnOpts, { matchedTitle: matched ? matched.title : "" }));
       }
       Array.from(cardEl.querySelectorAll(".popote-card-db-badge")).forEach(function(badge) {
-        setPopoteDbBadgeState(badge, !!matched, { matchedTitle: matched ? matched.title : "" });
+        setPopoteDbBadgeState(badge, !!matched, { matchedTitle: matched ? matched.title : "", matchedRecipe: matched });
       });
     }
 
@@ -1415,7 +1458,7 @@ async function refreshStoreCardsPresenceInDb(force) {
           if (matched) break;
         }
       }
-      setPopoteDbBadgeState(badge, !!matched, { matchedTitle: matched ? matched.title : "" });
+      setPopoteDbBadgeState(badge, !!matched, { matchedTitle: matched ? matched.title : "", matchedRecipe: matched });
     }
 
     for (const banner of banners) {

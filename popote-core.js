@@ -770,7 +770,17 @@ async function popotePushRecipeToFirestore(recipe, cfg, options) {
   if (matched && !opts.forceUpdate) {
     return { duplicateFound: true, existingRecipe: matched };
   }
-  const finalRecipe = matched ? Object.assign({}, matched, recipe, { id: matched.id }) : recipe;
+  const nowIso = new Date().toISOString();
+  const finalRecipe = Object.assign(
+    {},
+    matched || {},
+    recipe,
+    {
+      id: matched ? matched.id : recipe.id,
+      createdAt: (matched && matched.createdAt) || recipe.createdAt || nowIso,
+      updatedAt: nowIso
+    }
+  );
   const nextRecipes = [finalRecipe].concat(existingRecipes.filter(function(r) { return r !== matched && !popoteIsSameRecipe(r, recipe); }));
 
   await popoteSaveCatalogSharded(fbCfg, headers, nextRecipes);

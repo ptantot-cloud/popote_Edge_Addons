@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Popote — Import HelloFresh vers Firestore",
-  "version": "4.1.0",
-  "description": "Version 4.1 : support des fiches /recipes/* avec sélection automatique 4 parts, badge de présence en base Popote et catalogue Firestore shardé.",
+  "version": "4.2.0",
+  "description": "Version 4.2 : badge de présence avec date de modification et affichage restauré sur les cartes de la page /store.",
   "permissions": [
     "storage",
     "activeTab",
