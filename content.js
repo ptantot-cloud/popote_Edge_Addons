@@ -430,6 +430,7 @@ function extractFromNextDataFromDoc(docRoot, targetSlugOrTitle = "") {
               headline: rec.description || "",
               prepTime: rec.totalTime || rec.prepTime || "30",
               imageUrl: Array.isArray(rec.image) ? (rec.image[0]?.url || rec.image[0]) : (rec.image?.url || rec.image || ""),
+              nutrition: rec.nutrition || rec.nutritionInformation || null,
               ingredients: (rec.recipeIngredient || []).map((line, idx) => ({ id: String(idx), name: String(line) })),
               yields: [{ yields: 4, ingredients: (rec.recipeIngredient || []).map((line, idx) => ({ id: String(idx), name: String(line), amount: 1, unit: "" })) }],
               steps: rec.recipeInstructions.map((st, idx) => ({
@@ -491,7 +492,10 @@ function parseNextRecipeToStructured(nextRecipe, fallbackTitle, fallbackImage) {
     image: imgUrl,
     categories: (nextRecipe.cuisines || []).map((c) => c.name || c).filter(Boolean),
     ingredients,
-    steps
+    steps,
+    nutrition: typeof popoteNormalizeNutrition === "function"
+      ? popoteNormalizeNutrition(nextRecipe.nutrition || nextRecipe.nutritionInformation || nextRecipe.nutritionalInformation || nextRecipe.nutritionPerServing)
+      : null
   };
 }
 

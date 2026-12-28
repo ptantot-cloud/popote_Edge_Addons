@@ -212,6 +212,125 @@ function popoteExtractIngredientsFromText(pageText) {
   return out;
 }
 
+function popoteNormalizeNutrition(rawNutrition) {
+  if (!rawNutrition || typeof rawNutrition !== "object") return null;
+  const fields = {};
+  const getValue = function(value) {
+    if (value && typeof value === "object") {
+      const amount = value.amount ?? value.value ?? value.quantity;
+      const unit = value.unit || value.unitText || value.unitCode || "";
+      return amount === undefined ? "" : String(amount) + " " + unit;
+    }
+    return String(value ?? "").trim();
+  };
+  const entries = Array.isArray(rawNutrition)
+    ? rawNutrition.map(function(item) {
+        const key = item && (item.name || item.label || item.nutrient || item.type);
+        return [String(key || ""), item && (item.amount ?? item.value ?? item.quantity)];
+      })
+    : Object.entries(rawNutrition);
+  const normalizedEntries = entries.map(function(entry) {
+    return [
+      String(entry[0]).toLowerCase().replace(/[^a-z0-9]/g, ""),
+      getValue(entry[1])
+    ];
+  });
+  const findValue = function(aliases) {
+    const entry = normalizedEntries.find(function(item) { return aliases.includes(item[0]); });
+    return entry ? entry[1] : "";
+  };
+  const normalizeNumericText = function(value) {
+    return String(value || "")
+      .replace(/(\d),(\d{3})(?=\D|$)/g, "$1$2")
+      .replace(/,/g, ".");
+  };
+  const parseNumber = function(value, allowedUnits, defaultUnit, convert) {
+    const text = normalizeNumericText(value);
+    const matches = Array.from(text.matchAll(/(\d+(?:\.\d+)?)\s*(kcal|kj|mg|g|mcg|µg)?/gi));
+    for (const match of matches) {
+      const unit = (match[2] || defaultUnit).toLowerCase();
+      if (!allowedUnits.includes(unit)) continue;
+      const number = Number(match[1]);
+      if (Number.isFinite(number)) return convert(number, unit);
+    }
+    return null;
+  };
+
+  const energy = findValue(["energy", "calories", "calorie", "energyvalue"]);
+  const energyText = normalizeNumericText(energy);
+  const energyMatches = Array.from(energyText.matchAll(/(\d+(?:\.\d+)?)\s*(kcal|kj)?/gi));
+  for (const match of energyMatches) {
+    const unit = (match[2] || "kcal").toLowerCase();
+    const value = Number(match[1]);
+    if (!Number.isFinite(value)) continue;
+    if (unit === "kcal" && fields.energyKcal === undefined) fields.energyKcal = value;
+    if (unit === "kj" && fields.energyKJ === undefined) fields.energyKJ = value;
+  }
+  [
+    { field: "energyKcal", aliases: ["energykcal", "calorieskcal"], units: ["kcal"], defaultUnit: "kcal" },
+    { field: "energyKJ", aliases: ["energykj", "calorieskj"], units: ["kj"], defaultUnit: "kj" },
+    { field: "fatG", aliases: ["fat", "fatcontent", "fatg", "totalfat"], units: ["g", "mg"], defaultUnit: "g", mg: true },
+    { field: "saturatedFatG", aliases: ["saturatedfat", "saturatedfatcontent", "saturatedfatg"], units: ["g", "mg"], defaultUnit: "g", mg: true },
+    { field: "carbohydratesG", aliases: ["carbohydrates", "carbohydrate", "carbohydratecontent", "carbohydratesg", "carbs"], units: ["g", "mg"], defaultUnit: "g", mg: true },
+    { field: "sugarsG", aliases: ["sugar", "sugars", "sugarcontent", "sugarsg"], units: ["g", "mg"], defaultUnit: "g", mg: true },
+    { field: "fiberG", aliases: ["fiber", "fibre", "fibercontent", "fibrecontent", "fiberg"], units: ["g", "mg"], defaultUnit: "g", mg: true },
+    { field: "proteinG", aliases: ["protein", "proteincontent", "proteing"], units: ["g", "mg"], defaultUnit: "g", mg: true },
+    { field: "saltG", aliases: ["salt", "saltcontent", "saltg"], units: ["g", "mg"], defaultUnit: "g", mg: true },
+    { field: "sodiumMg", aliases: ["sodium", "sodiumcontent", "sodiummg"], units: ["mg", "g"], defaultUnit: "mg", g: true }
+  ].forEach(function(spec) {
+    const rawValue = findValue(spec.aliases);
+    const parsedValue = parseNumber(rawValue, spec.units, spec.defaultUnit, function(value, unit) {
+      if (spec.mg && unit === "mg") return value / 1000;
+      if (spec.g && unit === "g") return value * 1000;
+      return value;
+    });
+    if (parsedValue !== null) fields[spec.field] = parsedValue;
+  });
+
+  const nutritionFields = Object.keys(fields);
+  if (nutritionFields.length === 0) return null;
+  fields.basis = String(rawNutrition.basis || "perServing");
+  return fields;
+}
+
+function popoteCalculateHealthRating(nutrition) {
+  if (!nutrition || nutrition.basis !== "perServing") return null;
+  const energyKcal = Number.isFinite(nutrition.energyKcal)
+    ? nutrition.energyKcal
+    : (Number.isFinite(nutrition.energyKJ) ? nutrition.energyKJ / 4.184 : null);
+  const saltG = Number.isFinite(nutrition.saltG)
+    ? nutrition.saltG
+    : (Number.isFinite(nutrition.sodiumMg) ? nutrition.sodiumMg * 2.5 / 1000 : null);
+  const metrics = [
+    { key: "energyKcal", value: energyKcal, thresholds: [[550, 0], [700, 10], [850, 20], [Infinity, 30]] },
+    { key: "fatG", value: nutrition.fatG, thresholds: [[20, 0], [30, 5], [40, 10], [Infinity, 15]] },
+    { key: "saturatedFatG", value: nutrition.saturatedFatG, thresholds: [[5, 0], [10, 10], [15, 20], [Infinity, 25]] },
+    { key: "sugarsG", value: nutrition.sugarsG, thresholds: [[10, 0], [20, 5], [30, 10], [Infinity, 15]] },
+    { key: "saltG", value: saltG, thresholds: [[1, 0], [1.5, 10], [2, 20], [Infinity, 25]] }
+  ];
+  const availableMetrics = metrics.filter(function(metric) {
+    return Number.isFinite(metric.value) && metric.value >= 0;
+  });
+  if (!Number.isFinite(energyKcal) || availableMetrics.length < 3) return null;
+
+  const deductions = {};
+  let totalDeduction = 0;
+  availableMetrics.forEach(function(metric) {
+    const bracket = metric.thresholds.find(function(threshold) { return metric.value <= threshold[0]; });
+    deductions[metric.key] = bracket[1];
+    totalDeduction += bracket[1];
+  });
+  const score = Math.max(0, 100 - totalDeduction);
+  return {
+    score: score,
+    label: score >= 85 ? "Sain" : (score >= 60 ? "Bon" : "À modérer"),
+    basis: "perServing",
+    coverage: availableMetrics.length,
+    deductions: deductions,
+    method: "popote-nutrition-v1"
+  };
+}
+
 async function popoteStructureWithGemini(rawData, apiKey) {
   const cleanKey = String(apiKey || "").trim();
   if (!cleanKey) {
@@ -225,6 +344,9 @@ async function popoteStructureWithGemini(rawData, apiKey) {
   const fallbackIngsArr = (rawData.structured && Array.isArray(rawData.structured.ingredients) && rawData.structured.ingredients.length > 0)
     ? rawData.structured.ingredients
     : (Array.isArray(rawData.domIngredients) ? rawData.domIngredients : []);
+  const fallbackNutrition = popoteNormalizeNutrition(
+    rawData.nutrition || (rawData.structured && rawData.structured.nutrition)
+  );
 
   const stepsHint = fallbackStepsArr.length > 0
     ? "\nÉtapes détectées (à conserver et formater toutes) :\n" + fallbackStepsArr.join("\n\n")
@@ -241,10 +363,12 @@ async function popoteStructureWithGemini(rawData, apiKey) {
     "0. Les quantités doivent correspondre EXACTEMENT à 4 portions (utilisez les ingrédients détectés à 4 parts si fournis).",
     "1. Ne laisse JAMAIS `ingredients` vide : extrais tous les ingrédients (nom, quantité pour 4 personnes, unité).",
     '2. Ne laisse JAMAIS `steps` vide : garde TOUTES les étapes (1 à N), formatées en "**Titre**\\n• Action".',
+    "3. Si des valeurs nutritionnelles sont présentes, extrais-les sans en inventer et exprime-les par portion. Champs possibles : energyKcal, energyKJ, fatG, saturatedFatG, carbohydratesG, sugarsG, fiberG, proteinG, saltG, sodiumMg.",
     "Schéma JSON attendu :",
-    "{\"title\":\"\",\"subtitle\":\"\",\"prepTime\":30,\"ingredients\":[{\"name\":\"\",\"quantity\":1,\"unit\":\"\"}],\"steps\":[\"\"]}",
+    "{\"title\":\"\",\"subtitle\":\"\",\"prepTime\":30,\"ingredients\":[{\"name\":\"\",\"quantity\":1,\"unit\":\"\"}],\"steps\":[\"\"],\"nutrition\":{\"energyKcal\":null,\"fatG\":null,\"proteinG\":null,\"saltG\":null,\"basis\":\"perServing\"}}",
     "Contenu :",
-    compactText + ingsHint + stepsHint
+    compactText + ingsHint + stepsHint +
+      (fallbackNutrition ? "\nValeurs nutritionnelles structurées déjà détectées :\n" + JSON.stringify(fallbackNutrition) : "")
   ].join("\n");
 
   const candidates = await popoteResolveGeminiModel(cleanKey);
@@ -351,7 +475,9 @@ async function popoteStructureWithGemini(rawData, apiKey) {
     throw new Error("0 étape détectée par Gemini sur cette fiche HelloFresh.");
   }
 
-  return {
+  const nutrition = popoteNormalizeNutrition(parsed.nutrition) || fallbackNutrition;
+  const healthRating = popoteCalculateHealthRating(nutrition);
+  const recipe = {
     id: "hf-" + Date.now(),
     title: (parsed.title || rawData.title || "Recette HelloFresh").trim(),
     subtitle: (parsed.subtitle || "Importée via Gemini").trim(),
@@ -363,6 +489,9 @@ async function popoteStructureWithGemini(rawData, apiKey) {
     ingredients: ings,
     steps: steps
   };
+  if (nutrition) recipe.nutrition = nutrition;
+  if (healthRating) recipe.healthRating = healthRating;
+  return recipe;
 }
 
 function popoteToFirestoreValue(val) {
