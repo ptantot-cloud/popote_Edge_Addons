@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Popote — Import HelloFresh</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; width: 350px; margin: 0; padding: 14px; background: #f8fafc; color: #0f172a; }
+    h1 { font-size: 15px; margin: 0 0 4px; color: #312e81; }
+    .sub { font-size: 11px; color: #64748b; margin-bottom: 12px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+    .popote-action-box { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #eff6ff; border: 1px solid #bfdbfe; margin-top: 8px; }
+    label { display: block; font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 4px; }
+    input, textarea { width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 9px; font-size: 12px; font-family: inherit; }
+    textarea { font-family: monospace; font-size: 11px; resize: vertical; }
+    .row { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+    button { border: none; border-radius: 9px; padding: 9px 12px; font-size: 12px; font-weight: 700; cursor: pointer; transition: background 0.15s ease; }
+    .btn-primary { background: #4f46e5; color: #fff; flex: 1; }
+    .btn-primary:hover { background: #4338ca; }
+    .btn-primary.in-db { background: #dc2626 !important; color: #fff !important; }
+    .btn-primary.in-db:hover { background: #b91c1c !important; }
+    .btn-primary:disabled { opacity: 0.6; cursor: wait; }
+    .btn-secondary { background: #e2e8f0; color: #1e293b; }
+    .status { font-size: 11px; font-weight: 600; padding: 8px 10px; border-radius: 9px; margin-top: 8px; display: none; word-break: break-word; }
+    .status.ok { display: block; background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .status.err { display: block; background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+    .preview-title { font-size: 13px; font-weight: 700; color: #0f172a; }
+    .preview-meta { font-size: 11px; color: #64748b; margin-top: 2px; }
+    details summary { font-size: 11px; font-weight: 700; color: #4f46e5; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <h1>🍲 Popote · HelloFresh → Firestore</h1>
+  <div class="sub">Extrait via Gemini (4 parts) et envoie vers votre foyer</div>
+  <div class="card">
+    <div id="page-preview-title" class="preview-title">Détection de la page HelloFresh...</div>
+    <div id="page-preview-meta" class="preview-meta">Ouvrez une fiche recette sur hellofresh.fr</div>
+    <div id="dup-choice-box" style="display:none; margin-top:8px; padding:9px 10px; border-radius:10px; background:#fffbeb; border:1px solid #fcd34d; color:#78350f; font-size:11px;">
+      <div id="dup-choice-text" style="font-weight:700; margin-bottom:7px; line-height:1.35;"></div>
+      <div style="display:flex; gap:6px;">
+        <button id="btn-dup-update" type="button" style="background:#d97706; color:#fff; flex:1; padding:7px 10px; border-radius:8px; font-size:11px; font-weight:700; border:none; cursor:pointer;">🔄 Remplacer</button>
+        <button id="btn-dup-cancel" type="button" style="background:#e2e8f0; color:#1e293b; padding:7px 10px; border-radius:8px; font-size:11px; font-weight:700; border:none; cursor:pointer;">Annuler</button>
+      </div>
+    </div>
+    <div class="popote-action-box">
+      <div class="row" style="margin-top:0;">
+        <button id="btn-import" type="button" class="btn-primary">Envoyer vers Popote</button>
+        <button id="btn-read-only" type="button" class="btn-secondary" title="Relire la page">↻</button>
+      </div>
+    </div>
+    <div id="status-box" class="status"></div>
+  </div>
+  <div class="card">
+    <details id="cfg-details">
+      <summary>⚙️ Paramètres Firestore & Gemini</summary>
+      <div style="margin-top:8px;">
+        <label for="household-code">Code du foyer</label>
+        <input id="household-code" type="text" placeholder="FAMILLE-TANTOT" />
+        <label for="gemini-key" style="margin-top:8px;">Clé API Gemini (obligatoire pour forcer Gemini)</label>
+        <input id="gemini-key" type="password" placeholder="AIza..." />
+        <label for="firebase-config" style="margin-top:8px;">Configuration Firebase (JSON)</label>
+        <textarea id="firebase-config" rows="4" placeholder='{"apiKey":"...","projectId":"..."}'></textarea>
+        <div class="row">
+          <button id="btn-save-cfg" type="button" class="btn-primary">Enregistrer</button>
+        </div>
+      </div>
+    </details>
+  </div>
+  <script src="popote-core.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
