@@ -841,21 +841,27 @@ function setPopoteDbBadgeState(badge, exists, opts) {
   const options = opts || {};
   const matchedTitle = options.matchedTitle || "";
   if (exists) {
-    const modifiedAt = options.matchedRecipe?.updatedAt
+    const updatedAt = options.matchedRecipe?.updatedAt
       || options.matchedRecipe?.modifiedAt
       || options.matchedRecipe?.lastModifiedAt
+      || options.matchedRecipe?.dateModified
       || "";
-    const modifiedDate = modifiedAt ? new Date(modifiedAt) : null;
-    const formattedDate = modifiedDate && Number.isFinite(modifiedDate.getTime())
-      ? modifiedDate.toLocaleDateString("fr-FR")
+    const createdAt = options.matchedRecipe?.createdAt
+      || options.matchedRecipe?.dateCreated
+      || "";
+    const dateValue = updatedAt || createdAt;
+    const date = dateValue ? new Date(dateValue) : null;
+    const formattedDate = date && Number.isFinite(date.getTime())
+      ? date.toLocaleDateString("fr-FR")
       : "";
+    const dateLabel = updatedAt ? "modifiée le" : "ajoutée le";
     badge.dataset.popoteInDb = "1";
     badge.style.setProperty("background", "#dcfce7", "important");
     badge.style.setProperty("border-color", "#86efac", "important");
     badge.style.setProperty("color", "#166534", "important");
-    badge.textContent = "✅ Dans la base Popote" + (formattedDate ? " · modifiée le " + formattedDate : " · date non renseignée");
+    badge.textContent = "✅ Dans la base Popote" + (formattedDate ? " · " + dateLabel + " " + formattedDate : " · date non renseignée");
     badge.title = "Présente dans Firestore" + (matchedTitle ? " : " + matchedTitle : "")
-      + (formattedDate ? " · dernière modification : " + modifiedDate.toLocaleString("fr-FR") : " · date de modification indisponible");
+      + (formattedDate ? " · " + dateLabel + " " + date.toLocaleString("fr-FR") : " · dates de création/modification indisponibles");
   } else {
     badge.dataset.popoteInDb = "0";
     badge.style.setProperty("background", "#f1f5f9", "important");
@@ -1130,6 +1136,38 @@ function findRecipeCardContainers() {
         }
         cur = cur.parentElement;
       }
+    }
+
+    const cardCandidates = Array.from(document.querySelectorAll(
+      'article, li, [data-test-id*="card" i], [data-testid*="card" i], [class*="card" i]'
+    )).sort((a, b) => {
+      const rectA = a.getBoundingClientRect();
+      const rectB = b.getBoundingClientRect();
+      return rectA.width * rectA.height - rectB.width * rectB.height;
+    });
+    for (const card of cardCandidates) {
+      if (isInsideModalDialog(card) || card.closest(".popote-db-badge, .popote-card-wrap, .popote-box-banner")) continue;
+      const overlapsExistingCard = Array.from(cards).some((existing) =>
+        existing === card || existing.contains?.(card) || card.contains?.(existing)
+      );
+      if (overlapsExistingCard) continue;
+
+      const rect = card.getBoundingClientRect();
+      if (rect.height < 100 || rect.width < 120) continue;
+      const media = card.querySelector("img, picture, [style*='background-image' i]");
+      if (!media) continue;
+      const cardText = cleanText(card.innerText || "");
+      if (cardText.length < 15 || cardText.length > 1200) continue;
+      const marker = [
+        card.getAttribute("data-test-id"),
+        card.getAttribute("data-testid"),
+        typeof card.className === "string" ? card.className : ""
+      ].join(" ");
+      const hasRecipeMarker = /(?:recipe|product|meal|dish).{0,16}card|card.{0,16}(?:recipe|product|meal|dish)/i.test(marker);
+      const hasRecipeLink = Boolean(card.querySelector('a[href*="/recipes/"], a[href*="/recipe/"]'));
+      const hasHeading = Boolean(card.querySelector("h1, h2, h3, h4, [data-test-id*='title' i], [data-testid*='title' i], [class*='title' i]"));
+      const hasPrepTime = /\b\d+\s*(?:min(?:ute)?s?)\b/i.test(cardText);
+      if (hasRecipeLink || (hasHeading && (hasRecipeMarker || hasPrepTime))) cards.add(card);
     }
   }
 
