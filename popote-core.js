@@ -885,9 +885,7 @@ function popoteFindMatchingRecipeInList(existingRecipes, candidate) {
     const byTitle = list.find(function(r) {
       const rt = popoteNormalizeTitleKey(r && (r.title || r.name));
       if (!rt) return false;
-      if (rt === candTitle) return true;
-      if (rt.length >= 10 && candTitle.length >= 10 && (rt.includes(candTitle) || candTitle.includes(rt))) return true;
-      return false;
+      return rt === candTitle;
     });
     if (byTitle) return byTitle;
   }
