@@ -176,6 +176,17 @@ function showSimilarPreview(similarRecipes) {
   if (box) box.style.display = "block";
 }
 
+function confirmSimilarBeforeAnalysis(similarRecipes) {
+  if (!similarRecipes.length) return true;
+  showSimilarPreview(similarRecipes);
+  const titles = similarRecipes.map(function(match) {
+    const recipe = match.recipe || {};
+    return "« " + (recipe.title || recipe.name || "Recette sans titre") + " »";
+  });
+  return window.confirm("⚠️ Avant l'analyse : cette recette semble proche de " + titles.join(", ")
+    + ". Voulez-vous lancer l'analyse quand même ?");
+}
+
 function showDuplicateChoice(recipe, existingTitle, cfg) {
   pendingPopupDuplicate = { recipe: recipe, cfg: cfg };
   const box = document.getElementById("dup-choice-box");
@@ -248,8 +259,20 @@ document.addEventListener("click", async function(e) {
       if (!cfg.geminiApiKey) {
         throw new Error("Clé API Gemini requise : ouvrez Paramètres Firestore & Gemini pour saisir votre clé.");
       }
-      setStatus("1/2 · Sélection 4 parts, lecture & Gemini...");
+      setStatus("Lecture de la page et recherche de recettes similaires...");
       const rawData = await getActiveHelloFreshData();
+      const candidateIngredients = rawData.structured?.ingredients || rawData.domIngredients || [];
+      const preflight = await popoteCheckRecipeExistsInDb({
+        title: rawData.title,
+        sourceUrl: rawData.url,
+        ingredients: candidateIngredients
+      }, cfg, { forceRefresh: true });
+      setPopupImportButtonInDb(preflight.exists, preflight.matchedRecipe, preflight.similarRecipes);
+      if (!confirmSimilarBeforeAnalysis(preflight.similarRecipes || [])) {
+        setStatus("Analyse annulée : vérifiez la recette similaire avant de continuer.");
+        return;
+      }
+      setStatus("1/2 · Sélection 4 parts, lecture & Gemini...");
       const res = await popoteBuildAndPushRecipe(rawData, cfg, { forceUpdate: false });
       if (res.syncInfo && res.syncInfo.duplicateFound) {
         setPopupImportButtonInDb(true, res.syncInfo.existingRecipe || res.recipe);

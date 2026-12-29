@@ -935,9 +935,33 @@ function buildUnifiedPopoteContainer(config) {
     ev.stopPropagation();
     dupCtrl.hideDup();
     btn.disabled = true;
-    statusSpan.textContent = "⚡ Extraction 4 parts & Gemini...";
+    statusSpan.textContent = "⚡ Lecture de la recette et vérification des similitudes...";
     try {
       const rawData = await (typeof opts.getRawData === "function" ? opts.getRawData() : extractHelloFreshPage());
+      const candidateIngredients = rawData.structured?.ingredients || rawData.domIngredients || [];
+      const preflight = await popoteCheckRecipeExistsInDb({
+        title: rawData.title,
+        sourceUrl: rawData.url,
+        ingredients: candidateIngredients
+      }, null, { forceRefresh: true });
+      setPopoteActionButtonState(btn, preflight.exists, Object.assign({}, btnOpts, {
+        matchedTitle: preflight.matchedRecipe && preflight.matchedRecipe.title,
+        matchedRecipe: preflight.matchedRecipe,
+        similarRecipes: preflight.similarRecipes
+      }));
+      if (preflight.similarRecipes && preflight.similarRecipes.length > 0) {
+        statusSpan.textContent = describePopoteSimilarRecipes(preflight.similarRecipes);
+        const titles = preflight.similarRecipes.map(function(match) {
+          const recipe = match.recipe || {};
+          return "« " + (recipe.title || recipe.name || "Recette sans titre") + " »";
+        });
+        if (!window.confirm("⚠️ Avant l'analyse : cette recette semble proche de " + titles.join(", ")
+          + ". Voulez-vous lancer l'analyse quand même ?")) {
+          statusSpan.textContent = "Analyse annulée : vérifiez la recette similaire avant de continuer.";
+          return;
+        }
+      }
+      statusSpan.textContent = "⚡ Analyse Gemini en cours...";
       const res = await popoteBuildAndPushRecipe(rawData, null, { forceUpdate: false });
       if (res.syncInfo && res.syncInfo.duplicateFound) {
         dupCtrl.showDup({ recipe: res.recipe, cfg: res.cfg, syncInfo: res.syncInfo });
