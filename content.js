@@ -722,6 +722,15 @@ function setPopoteActionButtonState(btn, exists, opts) {
     btn.textContent = existsLabel + (formattedDate ? " · " + dateLabel + " " + formattedDate : "");
     btn.title = "Déjà présente dans Firestore" + (matchedTitle ? " : " + matchedTitle : "")
       + (formattedDate ? " · " + dateLabel + " " + date.toLocaleString("fr-FR") : "");
+  } else if (options.similarRecipes && options.similarRecipes.length > 0) {
+    const similarTitle = options.similarRecipes[0].recipe?.title || options.similarRecipes[0].recipe?.name || "";
+    btn.dataset.popoteInDb = "similar";
+    btn.style.setProperty("background", "#d97706", "important");
+    btn.style.setProperty("background-color", "#d97706", "important");
+    btn.style.setProperty("color", "#ffffff", "important");
+    btn.textContent = "Envoyer vers Popote · Suspicion de doublon";
+    btn.title = describePopoteSimilarRecipes(options.similarRecipes)
+      + (similarTitle ? " Première correspondance : " + similarTitle : "");
   } else {
     btn.dataset.popoteInDb = "0";
     btn.style.setProperty("background", "#4f46e5", "important");
@@ -779,6 +788,11 @@ function attachDuplicateConfirmation(opts) {
     dupText.textContent = "⚠️ Recette possiblement similaire à " + titles.join(", ") + ". L'ajouter quand même ?";
     btnUpdate.textContent = "Ajouter quand même";
     dupBox.style.display = "block";
+    if (actionBtn) {
+      setPopoteActionButtonState(actionBtn, false, Object.assign({}, actionBtnOpts || {}, {
+        similarRecipes: payload.syncInfo.similarRecipes
+      }));
+    }
   }
 
   btnCancel.addEventListener("click", function(ev) {
@@ -1084,6 +1098,11 @@ function mountModalComponent(containerRoot) {
           });
         });
         if (!exists && check && check.similarRecipes && check.similarRecipes.length > 0) {
+          if (bar.__popoteBtn) {
+            setPopoteActionButtonState(bar.__popoteBtn, false, Object.assign({}, bar.__popoteBtnOpts, {
+              similarRecipes: check.similarRecipes
+            }));
+          }
           const status = bar.querySelector("#popote-modal-status");
           if (status) status.textContent = describePopoteSimilarRecipes(check.similarRecipes);
         }
@@ -1125,6 +1144,9 @@ function mountRecipePageBar() {
             })
           );
         } else if (check && check.similarRecipes && check.similarRecipes.length > 0) {
+          setPopoteActionButtonState(bar.__popoteBtn, false, Object.assign({}, bar.__popoteBtnOpts, {
+            similarRecipes: check.similarRecipes
+          }));
           const status = bar.querySelector("#popote-recipe-status");
           if (status) status.textContent = describePopoteSimilarRecipes(check.similarRecipes);
         }

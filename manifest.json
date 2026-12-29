@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Popote — Import HelloFresh vers Firestore",
-  "version": "4.4.2",
+  "version": "4.4.3",
   "description": "Indicateurs de présence des recettes HelloFresh et date de dernière modification en base.",
   "permissions": [
     "storage",

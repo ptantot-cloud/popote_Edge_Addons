@@ -5,7 +5,7 @@ function setStatus(msg, isError) {
   box.className = "status " + (isError ? "err" : "ok");
 }
 
-function setPopupImportButtonInDb(exists, existingRecipe) {
+function setPopupImportButtonInDb(exists, existingRecipe, similarRecipes) {
   const btn = document.getElementById("btn-import");
   if (!btn) return;
   if (exists) {
@@ -25,6 +25,16 @@ function setPopupImportButtonInDb(exists, existingRecipe) {
     btn.textContent = "Envoyer vers Popote · Déjà en base" + (formattedDate ? " · " + dateLabel + " " + formattedDate : "");
     btn.title = "Déjà présente dans Firestore" + (title ? " : " + title : "")
       + (formattedDate ? " · " + dateLabel + " " + date.toLocaleString("fr-FR") : "");
+  } else if (similarRecipes && similarRecipes.length > 0) {
+    const titles = similarRecipes.map(function(match) {
+      const recipe = match.recipe || {};
+      return recipe.title || recipe.name || "Recette sans titre";
+    });
+    btn.classList.remove("in-db");
+    btn.style.setProperty("background", "#d97706", "important");
+    btn.style.setProperty("color", "#ffffff", "important");
+    btn.textContent = "Envoyer vers Popote · Suspicion de doublon";
+    btn.title = "Recette possiblement similaire à : " + titles.join(", ");
   } else {
     btn.classList.remove("in-db");
     btn.style.setProperty("background", "#4f46e5", "important");
@@ -127,7 +137,7 @@ async function getActiveHelloFreshData() {
       cfg,
       { forceRefresh: true }
     );
-    setPopupImportButtonInDb(check.exists, check.matchedRecipe);
+    setPopupImportButtonInDb(check.exists, check.matchedRecipe, check.similarRecipes);
     showSimilarPreview(check.similarRecipes || []);
   } catch (e) {}
   return res.extracted;
@@ -176,6 +186,7 @@ function showDuplicateChoice(recipe, existingTitle, cfg) {
 
 function showSimilarChoice(recipe, similarRecipes, cfg) {
   pendingPopupSimilar = { recipe: recipe, cfg: cfg };
+  setPopupImportButtonInDb(false, null, similarRecipes);
   const box = document.getElementById("similar-choice-box");
   const txt = document.getElementById("similar-choice-text");
   const titles = similarRecipes.map(function(match) {
