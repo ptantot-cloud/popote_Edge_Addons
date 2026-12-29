@@ -460,8 +460,6 @@ function extractFromNextDataFromDoc(docRoot, targetSlugOrTitle = "") {
 function parseNextRecipeToStructured(nextRecipe, fallbackTitle, fallbackImage) {
   if (!nextRecipe) return null;
   const yields4 = (nextRecipe.yields || []).find((y) => Number(y.yields) === 4) || (nextRecipe.yields || [])[0];
-  const baseYield = Number(yields4?.yields || 2);
-  const factor = baseYield > 0 ? 4 / baseYield : 1;
   const ingMap = new Map();
   for (const ing of nextRecipe.ingredients || []) {
     if (ing && (ing.id || ing.name)) ingMap.set(ing.id || ing.name, ing.name || ing.title || "");
@@ -472,7 +470,7 @@ function parseNextRecipeToStructured(nextRecipe, fallbackTitle, fallbackImage) {
 
   const ingredients = rawYieldIngs.map((yi) => ({
     name: ingMap.get(yi.id) || yi.name || "Ingrédient",
-    quantity: Math.round((Number(yi.amount || 1) * factor) * 100) / 100,
+    quantity: Math.round(Number(yi.amount || 1) * 100) / 100,
     unit: yi.unit || "pièce(s)"
   }));
   const steps = (nextRecipe.steps || []).map((st) => {

@@ -344,6 +344,11 @@ async function popoteStructureWithGemini(rawData, apiKey) {
   const fallbackIngsArr = (rawData.structured && Array.isArray(rawData.structured.ingredients) && rawData.structured.ingredients.length > 0)
     ? rawData.structured.ingredients
     : (Array.isArray(rawData.domIngredients) ? rawData.domIngredients : []);
+  const displayedIngsArr = Array.isArray(rawData.domIngredients)
+    && rawData.domIngredients.length > 0
+    && (!fallbackIngsArr.length || rawData.domIngredients.length >= fallbackIngsArr.length)
+    ? rawData.domIngredients
+    : fallbackIngsArr;
   const fallbackNutrition = popoteNormalizeNutrition(
     rawData.nutrition || (rawData.structured && rawData.structured.nutrition)
   );
@@ -352,16 +357,16 @@ async function popoteStructureWithGemini(rawData, apiKey) {
     ? "\nÉtapes détectées (à conserver et formater toutes) :\n" + fallbackStepsArr.join("\n\n")
     : "";
   const ingsHint = fallbackIngsArr.length > 0
-    ? "\nIngrédients détectés (à inclure tous pour 4 personnes) :\n" + fallbackIngsArr.map(function(i) {
+    ? "\nIngrédients détectés (conserver ces quantités sans les recalculer) :\n" + fallbackIngsArr.map(function(i) {
         return "- " + (i.quantity || 1) + " " + (i.unit || "") + " " + (i.name || "");
       }).join("\n")
     : "";
 
   const prompt = [
-    "Tu es un extracteur de recettes HelloFresh. Extrais TOUT en JSON strict pour 4 personnes.",
+    "Tu es un extracteur de recettes HelloFresh. Extrais TOUT en JSON strict et conserve les quantités affichées.",
     "Règles obligatoires :",
-    "0. Les quantités doivent correspondre EXACTEMENT à 4 portions (utilisez les ingrédients détectés à 4 parts si fournis).",
-    "1. Ne laisse JAMAIS `ingredients` vide : extrais tous les ingrédients (nom, quantité pour 4 personnes, unité).",
+    "0. Conserve exactement les quantités et unités affichées dans la recette. Ne multiplie ni ne divise les quantités selon le nombre de portions.",
+    "1. Ne laisse JAMAIS `ingredients` vide : extrais tous les ingrédients (nom, quantité et unité).",
     '2. Ne laisse JAMAIS `steps` vide : garde TOUTES les étapes (1 à N), formatées en "**Titre**\\n• Action".',
     "3. Si des valeurs nutritionnelles sont présentes, extrais-les sans en inventer et exprime-les par portion. Champs possibles : energyKcal, energyKJ, fatG, saturatedFatG, carbohydratesG, sugarsG, fiberG, proteinG, saltG, sodiumMg.",
     "Schéma JSON attendu :",
@@ -436,7 +441,9 @@ async function popoteStructureWithGemini(rawData, apiKey) {
   const jsonSlice = (jsonStart !== -1 && jsonEnd > jsonStart) ? cleanedTxt.slice(jsonStart, jsonEnd + 1) : cleanedTxt;
   const parsed = JSON.parse(jsonSlice);
 
-  let rawIngs = Array.isArray(parsed.ingredients) ? parsed.ingredients.filter(Boolean) : [];
+  let rawIngs = Array.isArray(displayedIngsArr) && displayedIngsArr.length > 0
+    ? displayedIngsArr
+    : (Array.isArray(parsed.ingredients) ? parsed.ingredients.filter(Boolean) : []);
   if (rawIngs.length === 0 && fallbackIngsArr.length > 0) {
     rawIngs = fallbackIngsArr;
   }
