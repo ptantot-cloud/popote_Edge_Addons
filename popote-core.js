@@ -787,7 +787,7 @@ async function popotePushRecipeToFirestore(recipe, cfg, options) {
 
   const cacheKey = popoteGetHouseholdCacheKey(fbCfg, cfg.householdCode);
   popoteCachedRecipesByKey.set(cacheKey, { at: Date.now(), recipes: nextRecipes });
-  return { updated: !!matched };
+  return { updated: !!matched, recipe: finalRecipe };
 }
 
 async function popoteBuildAndPushRecipe(rawData, cfg, options) {

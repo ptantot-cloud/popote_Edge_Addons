@@ -5,15 +5,26 @@ function setStatus(msg, isError) {
   box.className = "status " + (isError ? "err" : "ok");
 }
 
-function setPopupImportButtonInDb(exists, existingTitle) {
+function setPopupImportButtonInDb(exists, existingRecipe) {
   const btn = document.getElementById("btn-import");
   if (!btn) return;
   if (exists) {
+    const recipe = existingRecipe && typeof existingRecipe === "object" ? existingRecipe : {};
+    const title = typeof existingRecipe === "string" ? existingRecipe : recipe.title;
+    const updatedAt = recipe.updatedAt || recipe.modifiedAt || recipe.lastModifiedAt || recipe.dateModified;
+    const createdAt = recipe.createdAt || recipe.dateCreated;
+    const dateValue = updatedAt || createdAt;
+    const date = dateValue && typeof dateValue === "object" && Number.isFinite(dateValue.seconds)
+      ? new Date(dateValue.seconds * 1000)
+      : dateValue ? new Date(dateValue) : null;
+    const dateLabel = updatedAt ? "modifiée le" : "ajoutée le";
+    const formattedDate = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString("fr-FR") : "";
     btn.classList.add("in-db");
     btn.style.setProperty("background", "#dc2626", "important");
     btn.style.setProperty("color", "#ffffff", "important");
-    btn.textContent = "Envoyer vers Popote · Déjà en base";
-    btn.title = "Déjà présente dans Firestore" + (existingTitle ? " : " + existingTitle : "");
+    btn.textContent = "Envoyer vers Popote · Déjà en base" + (formattedDate ? " · " + dateLabel + " " + formattedDate : "");
+    btn.title = "Déjà présente dans Firestore" + (title ? " : " + title : "")
+      + (formattedDate ? " · " + dateLabel + " " + date.toLocaleString("fr-FR") : "");
   } else {
     btn.classList.remove("in-db");
     btn.style.setProperty("background", "#4f46e5", "important");
@@ -115,7 +126,7 @@ async function getActiveHelloFreshData() {
       cfg,
       { forceRefresh: true }
     );
-    setPopupImportButtonInDb(check.exists, check.matchedRecipe ? check.matchedRecipe.title : "");
+    setPopupImportButtonInDb(check.exists, check.matchedRecipe);
   } catch (e) {}
   return res.extracted;
 }
@@ -187,11 +198,11 @@ document.addEventListener("click", async function(e) {
       const rawData = await getActiveHelloFreshData();
       const res = await popoteBuildAndPushRecipe(rawData, cfg, { forceUpdate: false });
       if (res.syncInfo && res.syncInfo.duplicateFound) {
-        setPopupImportButtonInDb(true, res.syncInfo.existingRecipe ? res.syncInfo.existingRecipe.title : res.recipe.title);
+        setPopupImportButtonInDb(true, res.syncInfo.existingRecipe || res.recipe);
         showDuplicateChoice(res.recipe, res.syncInfo.existingRecipe ? res.syncInfo.existingRecipe.title : res.recipe.title, cfg);
         setStatus("⚠️ Doublon détecté : confirmez pour remplacer.", false);
       } else {
-        setPopupImportButtonInDb(true, res.recipe.title);
+        setPopupImportButtonInDb(true, res.syncInfo.recipe || res.recipe);
         setStatus("✅ « " + res.recipe.title + " » envoyée (4 parts · " + res.recipe.steps.length + " étapes) !");
       }
     } catch (err) {
@@ -217,8 +228,8 @@ document.addEventListener("click", async function(e) {
     if (mainBtn) mainBtn.disabled = true;
     try {
       setStatus("Remplacement de « " + payload.recipe.title + " » dans Firestore...");
-      await popotePushRecipeToFirestore(payload.recipe, payload.cfg, { forceUpdate: true });
-      setPopupImportButtonInDb(true, payload.recipe.title);
+      const saved = await popotePushRecipeToFirestore(payload.recipe, payload.cfg, { forceUpdate: true });
+      setPopupImportButtonInDb(true, saved.recipe || payload.recipe);
       setStatus("🔄 « " + payload.recipe.title + " » remplacée !");
     } catch (err) {
       setStatus("❌ " + (err && err.message ? err.message : err), true);

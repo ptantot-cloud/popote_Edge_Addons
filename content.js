@@ -664,12 +664,25 @@ function setPopoteActionButtonState(btn, exists, opts) {
   const existsLabel = options.existsLabel || "Envoyer vers Popote · Déjà en base";
   const matchedTitle = options.matchedTitle || "";
   if (exists) {
+    const matchedRecipe = options.matchedRecipe || {};
+    const updatedAt = matchedRecipe.updatedAt
+      || matchedRecipe.modifiedAt
+      || matchedRecipe.lastModifiedAt
+      || matchedRecipe.dateModified;
+    const createdAt = matchedRecipe.createdAt || matchedRecipe.dateCreated;
+    const dateValue = updatedAt || createdAt;
+    const date = dateValue && typeof dateValue === "object" && Number.isFinite(dateValue.seconds)
+      ? new Date(dateValue.seconds * 1000)
+      : dateValue ? new Date(dateValue) : null;
+    const dateLabel = updatedAt ? "modifiée le" : "ajoutée le";
+    const formattedDate = date && Number.isFinite(date.getTime()) ? date.toLocaleDateString("fr-FR") : "";
     btn.dataset.popoteInDb = "1";
     btn.style.setProperty("background", "#dc2626", "important");
     btn.style.setProperty("background-color", "#dc2626", "important");
     btn.style.setProperty("color", "#ffffff", "important");
-    btn.textContent = existsLabel;
-    btn.title = "Déjà présente dans Firestore" + (matchedTitle ? " : " + matchedTitle : "");
+    btn.textContent = existsLabel + (formattedDate ? " · " + dateLabel + " " + formattedDate : "");
+    btn.title = "Déjà présente dans Firestore" + (matchedTitle ? " : " + matchedTitle : "")
+      + (formattedDate ? " · " + dateLabel + " " + date.toLocaleString("fr-FR") : "");
   } else {
     btn.dataset.popoteInDb = "0";
     btn.style.setProperty("background", "#4f46e5", "important");
@@ -697,7 +710,10 @@ function attachDuplicateConfirmation(opts) {
     dupText.textContent = "« " + label + " » existe déjà. Remplacer la recette ?";
     dupBox.style.display = "block";
     if (actionBtn) {
-      setPopoteActionButtonState(actionBtn, true, Object.assign({}, actionBtnOpts || {}, { matchedTitle: label }));
+      setPopoteActionButtonState(actionBtn, true, Object.assign({}, actionBtnOpts || {}, {
+        matchedTitle: label,
+        matchedRecipe: payload.syncInfo && payload.syncInfo.existingRecipe
+      }));
     }
   }
 
@@ -721,10 +737,13 @@ function attachDuplicateConfirmation(opts) {
     hideDup();
     statusSpan.textContent = "Remplacement en cours...";
     try {
-      await popotePushRecipeToFirestore(payload.recipe, payload.cfg, { forceUpdate: true });
+      const saved = await popotePushRecipeToFirestore(payload.recipe, payload.cfg, { forceUpdate: true });
       statusSpan.textContent = "🔄 « " + payload.recipe.title + " » remplacée !";
       if (actionBtn) {
-        setPopoteActionButtonState(actionBtn, true, Object.assign({}, actionBtnOpts || {}, { matchedTitle: payload.recipe.title }));
+        setPopoteActionButtonState(actionBtn, true, Object.assign({}, actionBtnOpts || {}, {
+          matchedTitle: payload.recipe.title,
+          matchedRecipe: saved.recipe
+        }));
       }
       if (typeof onDone === "function") onDone(true);
     } catch (err) {
@@ -813,7 +832,10 @@ function buildUnifiedPopoteContainer(config) {
         dupCtrl.showDup({ recipe: res.recipe, cfg: res.cfg, syncInfo: res.syncInfo });
         statusSpan.textContent = "⚠️ Doublon détecté : confirmez pour remplacer.";
       } else {
-        setPopoteActionButtonState(btn, true, Object.assign({}, btnOpts, { matchedTitle: res.recipe.title }));
+        setPopoteActionButtonState(btn, true, Object.assign({}, btnOpts, {
+          matchedTitle: res.recipe.title,
+          matchedRecipe: res.syncInfo && res.syncInfo.recipe
+        }));
         statusSpan.textContent = "✅ « " + res.recipe.title + " » envoyée (4 parts · " + res.recipe.steps.length + " étapes) !";
       }
     } catch (err) {
@@ -850,7 +872,9 @@ function setPopoteDbBadgeState(badge, exists, opts) {
       || options.matchedRecipe?.dateCreated
       || "";
     const dateValue = updatedAt || createdAt;
-    const date = dateValue ? new Date(dateValue) : null;
+    const date = dateValue && typeof dateValue === "object" && Number.isFinite(dateValue.seconds)
+      ? new Date(dateValue.seconds * 1000)
+      : dateValue ? new Date(dateValue) : null;
     const formattedDate = date && Number.isFinite(date.getTime())
       ? date.toLocaleDateString("fr-FR")
       : "";
@@ -875,7 +899,8 @@ function setPopoteDbBadgeState(badge, exists, opts) {
 function createPopoteDbBadge(extraClass) {
   const badge = document.createElement("div");
   badge.className = "popote-db-badge " + (extraClass || "popote-card-db-badge");
-  badge.style.cssText = "display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:7px 11px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;color:#475569;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:12px;font-weight:700;line-height:1.2;box-sizing:border-box;width:100%;text-align:center;user-select:none;";
+  badge.setAttribute("role", "status");
+  badge.style.cssText = "display:inline-flex!important;align-items:center;justify-content:center;gap:6px;padding:7px 11px;min-height:34px;border-radius:8px;background:#f8fafc;border:1px solid #cbd5e1;color:#475569;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:12px;font-weight:700;line-height:1.2;box-sizing:border-box;width:100%;text-align:center;user-select:none;visibility:visible!important;opacity:1!important;";
   badge.textContent = "⏳ Vérification base Popote...";
   return badge;
 }
@@ -963,7 +988,10 @@ function mountModalComponent(containerRoot) {
         const exists = Boolean(check && check.exists);
         const matchedTitle = check && check.matchedRecipe ? check.matchedRecipe.title : candidateTitle;
         if (exists && bar.__popoteBtn) {
-          setPopoteActionButtonState(bar.__popoteBtn, true, Object.assign({}, bar.__popoteBtnOpts, { matchedTitle: matchedTitle }));
+          setPopoteActionButtonState(bar.__popoteBtn, true, Object.assign({}, bar.__popoteBtnOpts, {
+            matchedTitle: matchedTitle,
+            matchedRecipe: check && check.matchedRecipe
+          }));
         }
         Array.from(containerRoot.querySelectorAll(".popote-modal-db-badge")).forEach(function(b) {
           setPopoteDbBadgeState(b, exists, {
@@ -1003,7 +1031,10 @@ function mountRecipePageBar() {
           setPopoteActionButtonState(
             bar.__popoteBtn,
             true,
-            Object.assign({}, bar.__popoteBtnOpts, { matchedTitle: check.matchedRecipe?.title || candidateTitle })
+            Object.assign({}, bar.__popoteBtnOpts, {
+              matchedTitle: check.matchedRecipe?.title || candidateTitle,
+              matchedRecipe: check.matchedRecipe
+            })
           );
         }
       })
@@ -1462,7 +1493,10 @@ async function refreshStoreCardsPresenceInDb(force) {
       const btn = wrap.__popoteBtn || wrap.querySelector(".popote-card-btn, button");
       const btnOpts = wrap.__popoteBtnOpts || { defaultLabel: "Envoyer vers Popote", existsLabel: "Envoyer vers Popote · Déjà en base" };
       if (btn) {
-        setPopoteActionButtonState(btn, !!matched, Object.assign({}, btnOpts, { matchedTitle: matched ? matched.title : "" }));
+        setPopoteActionButtonState(btn, !!matched, Object.assign({}, btnOpts, {
+          matchedTitle: matched ? matched.title : "",
+          matchedRecipe: matched
+        }));
       }
       Array.from(cardEl.querySelectorAll(".popote-card-db-badge")).forEach(function(badge) {
         setPopoteDbBadgeState(badge, !!matched, { matchedTitle: matched ? matched.title : "", matchedRecipe: matched });
@@ -1509,7 +1543,10 @@ async function refreshStoreCardsPresenceInDb(force) {
       const btn = banner.__popoteBtn || banner.querySelector(".popote-banner-send-btn, button");
       const btnOpts = banner.__popoteBtnOpts || { defaultLabel: "Envoyer vers Popote", existsLabel: "Envoyer vers Popote · Déjà en base" };
       if (btn) {
-        setPopoteActionButtonState(btn, !!matched, Object.assign({}, btnOpts, { matchedTitle: matched ? matched.title : "" }));
+        setPopoteActionButtonState(btn, !!matched, Object.assign({}, btnOpts, {
+          matchedTitle: matched ? matched.title : "",
+          matchedRecipe: matched
+        }));
       }
     }
   } catch (e) {}
