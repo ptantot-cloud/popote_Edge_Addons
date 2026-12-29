@@ -1207,6 +1207,15 @@ function findRecipeCardContainers() {
 
 function findReplaceableTargetsInCard(cardEl) {
   const targets = [];
+  const productFooters = Array.from(cardEl.querySelectorAll(
+    '[data-test-id="product-unselected-footer"], [data-test-id*="product-unselected-footer"], [class*="product-unselected-footer"]'
+  )).filter(function(el) {
+    return !el.closest(".popote-db-badge, .popote-card-wrap, #popote-modal-bar, #popote-recipe-bar, .popote-box-banner")
+      && !isInsideModalDialog(el);
+  });
+  if (productFooters.length > 0) {
+    return productFooters;
+  }
   const productAddBtns = Array.from(cardEl.querySelectorAll('[data-test-id="product-add-button"], [data-test-id*="product-add-button"], [class*="product-add-button"]'))
     .filter(function(el) { return !el.closest(".popote-db-badge, .popote-card-wrap, #popote-modal-bar, #popote-recipe-bar, .popote-box-banner") && !isInsideModalDialog(el); });
   if (productAddBtns.length > 0) {
@@ -1599,13 +1608,6 @@ function mountStoreCardButtons() {
     } else {
       fullCard.appendChild(dbBadge);
     }
-    [card, fullCard].forEach(function(cardContainer) {
-      cardContainer.style.setProperty("height", "auto", "important");
-      cardContainer.style.setProperty("min-height", "0", "important");
-      cardContainer.style.setProperty("max-height", "none", "important");
-      cardContainer.style.setProperty("align-self", "start", "important");
-      cardContainer.style.setProperty("flex", "0 0 auto", "important");
-    });
     addedNewWrap = true;
   }
 
