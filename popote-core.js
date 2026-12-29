@@ -542,6 +542,79 @@ function popoteNormalizeTitleKey(t) {
     .trim();
 }
 
+function popoteSimilarityTokens(text) {
+  const aliases = {
+    aadess: "lentille",
+    cairo: "egypte",
+    caire: "egypte",
+    chorba: "soupe",
+    egyptien: "egypte",
+    egyptienne: "egypte",
+    lentilles: "lentille"
+  };
+  const ignored = new Set(["a", "au", "aux", "avec", "comme", "dans", "de", "des", "du", "en", "et", "la", "le", "les", "un", "une"]);
+  return popoteNormalizeTitleKey(text).split(/\s+/).filter(Boolean).map(function(token) {
+    if (token.length > 4 && token.endsWith("s")) token = token.slice(0, -1);
+    return aliases[token] || token;
+  }).filter(function(token) { return !ignored.has(token); });
+}
+
+function popoteSimilarityTokenOverlap(left, right) {
+  const a = new Set(left);
+  const b = new Set(right);
+  let shared = 0;
+  a.forEach(function(token) { if (b.has(token)) shared += 1; });
+  return {
+    shared: shared,
+    containment: Math.min(a.size, b.size) ? shared / Math.min(a.size, b.size) : 0
+  };
+}
+
+function popoteRecipeIngredientNames(recipe) {
+  return (Array.isArray(recipe && recipe.ingredients) ? recipe.ingredients : [])
+    .map(function(ingredient) {
+      return typeof ingredient === "string" ? ingredient : ingredient && (ingredient.name || ingredient.ingredient);
+    })
+    .map(function(name) { return String(name || "").trim(); })
+    .filter(Boolean);
+}
+
+function popoteFindSimilarRecipesInList(existingRecipes, candidate) {
+  const candidateTitle = popoteSimilarityTokens(candidate && (candidate.title || candidate.name));
+  const candidateIngredients = popoteRecipeIngredientNames(candidate);
+  return (Array.isArray(existingRecipes) ? existingRecipes : []).map(function(recipe) {
+    const titleOverlap = popoteSimilarityTokenOverlap(
+      candidateTitle,
+      popoteSimilarityTokens(recipe && (recipe.title || recipe.name))
+    );
+    let ingredientMatches = 0;
+    const existingIngredients = popoteRecipeIngredientNames(recipe);
+    candidateIngredients.forEach(function(candidateIngredient) {
+      const candidateTokens = popoteSimilarityTokens(candidateIngredient);
+      if (candidateTokens.length < 1) return;
+      const found = existingIngredients.some(function(existingIngredient) {
+        const overlap = popoteSimilarityTokenOverlap(candidateTokens, popoteSimilarityTokens(existingIngredient));
+        return overlap.shared >= 1 && overlap.containment >= 0.6;
+      });
+      if (found) ingredientMatches += 1;
+    });
+    const ingredientContainment = Math.min(candidateIngredients.length, existingIngredients.length)
+      ? ingredientMatches / Math.min(candidateIngredients.length, existingIngredients.length)
+      : 0;
+    const titleMatch = titleOverlap.shared >= 2 && titleOverlap.containment >= 0.67;
+    const ingredientMatch = ingredientMatches >= 3 && ingredientContainment >= 0.6;
+    if (!titleMatch && !ingredientMatch) return null;
+    return {
+      recipe: recipe,
+      titleScore: titleOverlap.containment,
+      ingredientScore: ingredientContainment,
+      score: Math.max(titleOverlap.containment, ingredientContainment)
+    };
+  }).filter(Boolean).sort(function(a, b) {
+    return b.score - a.score;
+  }).slice(0, 3);
+}
+
 function popoteNormalizeUrlKey(u) {
   const raw = String(u || "").trim();
   if (!raw) return "";
@@ -776,6 +849,10 @@ async function popotePushRecipeToFirestore(recipe, cfg, options) {
   const matched = popoteFindMatchingRecipeInList(existingRecipes, recipe);
   if (matched && !opts.forceUpdate) {
     return { duplicateFound: true, existingRecipe: matched };
+  }
+  const similarRecipes = matched ? [] : popoteFindSimilarRecipesInList(existingRecipes, recipe);
+  if (similarRecipes.length > 0 && !opts.allowSimilar && !opts.forceUpdate) {
+    return { similarFound: true, similarRecipes: similarRecipes };
   }
   const nowIso = new Date().toISOString();
   const finalRecipe = Object.assign(

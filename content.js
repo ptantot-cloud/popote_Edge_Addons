@@ -743,6 +743,7 @@ function attachDuplicateConfirmation(opts) {
 
   function showDup(payload) {
     pendingDup = payload;
+    btnUpdate.textContent = "🔄 Remplacer";
     const label = payload.syncInfo && payload.syncInfo.existingRecipe && payload.syncInfo.existingRecipe.title
       ? payload.syncInfo.existingRecipe.title
       : payload.recipe.title;
@@ -756,11 +757,28 @@ function attachDuplicateConfirmation(opts) {
     }
   }
 
+  function showSimilar(payload) {
+    pendingDup = Object.assign({ similar: true }, payload);
+    const titles = (payload.syncInfo.similarRecipes || []).map(function(match) {
+      const recipe = match.recipe || {};
+      const reasons = [];
+      if (match.titleScore >= 0.67) reasons.push("titre proche");
+      if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+      return "« " + (recipe.title || recipe.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
+    });
+    dupText.textContent = "⚠️ Recette possiblement similaire à " + titles.join(", ") + ". L'ajouter quand même ?";
+    btnUpdate.textContent = "Ajouter quand même";
+    dupBox.style.display = "block";
+  }
+
   btnCancel.addEventListener("click", function(ev) {
     ev.preventDefault();
     ev.stopPropagation();
+    const wasSimilar = pendingDup && pendingDup.similar;
     hideDup();
-    statusSpan.textContent = "Remplacement annulé.";
+    statusSpan.textContent = wasSimilar
+      ? "Ajout annulé : la recette similaire a été conservée."
+      : "Remplacement annulé.";
   });
 
   btnUpdate.addEventListener("click", async function(ev) {
@@ -768,16 +786,20 @@ function attachDuplicateConfirmation(opts) {
     ev.stopPropagation();
     if (!pendingDup) return;
     const payload = pendingDup;
-    const confirmed = window.confirm("Confirmer le remplacement de « " + payload.recipe.title + " » dans le foyer " + payload.cfg.householdCode + " ?");
-    if (!confirmed) {
-      statusSpan.textContent = "Remplacement annulé.";
-      return;
+    if (!payload.similar) {
+      const confirmed = window.confirm("Confirmer le remplacement de « " + payload.recipe.title + " » dans le foyer " + payload.cfg.householdCode + " ?");
+      if (!confirmed) {
+        statusSpan.textContent = "Remplacement annulé.";
+        return;
+      }
     }
     hideDup();
-    statusSpan.textContent = "Remplacement en cours...";
+    statusSpan.textContent = payload.similar ? "Ajout après confirmation..." : "Remplacement en cours...";
     try {
-      const saved = await popotePushRecipeToFirestore(payload.recipe, payload.cfg, { forceUpdate: true });
-      statusSpan.textContent = "🔄 « " + payload.recipe.title + " » remplacée !";
+      const saved = await popotePushRecipeToFirestore(payload.recipe, payload.cfg, payload.similar ? { allowSimilar: true } : { forceUpdate: true });
+      statusSpan.textContent = payload.similar
+        ? "✅ « " + payload.recipe.title + " » ajoutée malgré la suspicion."
+        : "🔄 « " + payload.recipe.title + " » remplacée !";
       if (actionBtn) {
         setPopoteActionButtonState(actionBtn, true, Object.assign({}, actionBtnOpts || {}, {
           matchedTitle: payload.recipe.title,
@@ -791,7 +813,7 @@ function attachDuplicateConfirmation(opts) {
     }
   });
 
-  return { showDup: showDup, hideDup: hideDup };
+  return { showDup: showDup, showSimilar: showSimilar, hideDup: hideDup };
 }
 
 function buildUnifiedPopoteContainer(config) {
@@ -870,6 +892,9 @@ function buildUnifiedPopoteContainer(config) {
       if (res.syncInfo && res.syncInfo.duplicateFound) {
         dupCtrl.showDup({ recipe: res.recipe, cfg: res.cfg, syncInfo: res.syncInfo });
         statusSpan.textContent = "⚠️ Doublon détecté : confirmez pour remplacer.";
+      } else if (res.syncInfo && res.syncInfo.similarFound) {
+        dupCtrl.showSimilar({ recipe: res.recipe, cfg: res.cfg, syncInfo: res.syncInfo });
+        statusSpan.textContent = "⚠️ Une recette proche a été trouvée. Vérifiez avant de continuer.";
       } else {
         setPopoteActionButtonState(btn, true, Object.assign({}, btnOpts, {
           matchedTitle: res.recipe.title,
