@@ -668,6 +668,13 @@ function popoteNormalizeUrlKey(u) {
   }
 }
 
+function popoteRecipeSourceId(u) {
+  const normalizedUrl = String(u || "").trim().split(/[?#]/)[0].replace(/\/+$/, "");
+  const lastSegment = normalizedUrl.slice(normalizedUrl.lastIndexOf("/") + 1);
+  const match = lastSegment.match(/-([a-f0-9]{12,})$/i);
+  return match ? match[1].toLowerCase() : "";
+}
+
 function popoteIsSameRecipe(a, b) {
   if (!a || !b) return false;
   const ta = popoteNormalizeTitleKey(a.title);
@@ -756,16 +763,26 @@ async function popoteFetchHouseholdRecipes(cfg, options) {
           const shardUrl = baseUrl + "/popote_global/catalog_shard_" + i;
           shardPromises.push(
             fetch(shardUrl, { headers: headers })
-              .then(function(r) { return r.ok ? r.json() : null; })
-              .then(function(j) {
-                if (!j) return [];
-                const parsed = popoteFromFirestoreValue({ mapValue: { fields: j.fields || {} } }) || {};
-                return Array.isArray(parsed.recipes) ? parsed.recipes : [];
+              .then(function(r) {
+                if (!r.ok) throw new Error("Erreur Firestore catalog shard " + i + " (" + r.status + ")");
+                return r.json();
               })
-              .catch(function() { return []; })
+              .then(function(j) {
+                const parsed = popoteFromFirestoreValue({ mapValue: { fields: j.fields || {} } }) || {};
+                if (!Array.isArray(parsed.recipes)) {
+                  throw new Error("Données invalides dans un shard du catalogue Firestore");
+                }
+                return parsed.recipes;
+              })
           );
         }
-        const shardArrays = await Promise.all(shardPromises);
+        let shardArrays;
+        try {
+          shardArrays = await Promise.all(shardPromises);
+        } catch (e) {
+          if (cached && Array.isArray(cached.recipes) && cached.recipes.length > 0) return cached.recipes;
+          throw e;
+        }
         const merged = [];
         for (let i = 0; i < shardArrays.length; i++) {
           if (Array.isArray(shardArrays[i])) {
@@ -773,6 +790,9 @@ async function popoteFetchHouseholdRecipes(cfg, options) {
               merged.push(shardArrays[i][j]);
             }
           }
+        }
+        if (Number.isFinite(Number(meta.totalRecipes)) && merged.length !== Number(meta.totalRecipes)) {
+          throw new Error("Catalogue Firestore incomplet : " + merged.length + " recettes chargées sur " + meta.totalRecipes);
         }
         if (merged.length > 0) {
           popoteCachedRecipesByKey.set(cacheKey, { at: now, recipes: merged });
@@ -795,7 +815,8 @@ async function popoteFetchHouseholdRecipes(cfg, options) {
     popoteCachedRecipesByKey.set(cacheKey, { at: now, recipes: existingRecipes });
     return existingRecipes;
   } catch (e) {
-    return (cached && Array.isArray(cached.recipes)) ? cached.recipes : [];
+    if (cached && Array.isArray(cached.recipes) && cached.recipes.length > 0) return cached.recipes;
+    throw e;
   }
 }
 
@@ -850,6 +871,14 @@ function popoteFindMatchingRecipeInList(existingRecipes, candidate) {
   const list = Array.isArray(existingRecipes) ? existingRecipes : [];
   const exact = list.find(function(r) { return popoteIsSameRecipe(r, candidate); });
   if (exact) return exact;
+
+  const candidateSourceId = popoteRecipeSourceId(candidate && candidate.sourceUrl);
+  if (candidateSourceId) {
+    const bySourceId = list.find(function(recipe) {
+      return popoteRecipeSourceId(recipe && recipe.sourceUrl) === candidateSourceId;
+    });
+    if (bySourceId) return bySourceId;
+  }
 
   const candTitle = popoteNormalizeTitleKey(candidate && candidate.title);
   if (candTitle && candTitle.length >= 4) {
