@@ -602,8 +602,9 @@ function popoteFindSimilarRecipesInList(existingRecipes, candidate) {
       ? ingredientMatches / Math.min(candidateIngredients.length, existingIngredients.length)
       : 0;
     const titleMatch = titleOverlap.shared >= 2 && titleOverlap.containment >= 0.67;
-    const ingredientMatch = ingredientMatches >= 3 && ingredientContainment >= 0.6;
-    if (!titleMatch && !ingredientMatch) return null;
+    const ingredientsAvailable = candidateIngredients.length >= 3 && existingIngredients.length >= 3;
+    const ingredientMatch = ingredientMatches >= 2 && ingredientContainment >= 0.3;
+    if (!titleMatch || (ingredientsAvailable && !ingredientMatch)) return null;
     return {
       recipe: recipe,
       titleScore: titleOverlap.containment,
