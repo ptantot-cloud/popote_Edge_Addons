@@ -1611,6 +1611,20 @@ function mountStoreCardButtons() {
     addedNewWrap = true;
   }
 
+  const unhandledProductFooters = Array.from(document.querySelectorAll(
+    '[data-test-id="product-unselected-footer"], [data-test-id*="product-unselected-footer"], [class*="product-unselected-footer"]'
+  )).filter(function(footer) {
+    return !footer.closest(".popote-db-badge, .popote-card-wrap, #popote-modal-bar, #popote-recipe-bar, .popote-box-banner")
+      && !isInsideModalDialog(footer);
+  });
+  for (const footer of unhandledProductFooters) {
+    const cardScope = findCardScopeForWrap(footer);
+    const existingBadge = cardScope && cardScope.querySelector(".popote-card-db-badge");
+    const badge = existingBadge || createPopoteDbBadge("popote-card-db-badge");
+    footer.replaceWith(badge);
+    addedNewWrap = true;
+  }
+
   ensureFullWidthCardWraps();
   refreshStoreCardsPresenceInDb(addedNewWrap);
 }
