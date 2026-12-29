@@ -468,11 +468,14 @@ function parseNextRecipeToStructured(nextRecipe, fallbackTitle, fallbackImage) {
     ? yields4.ingredients
     : (nextRecipe.ingredients || []).map((ing) => ({ id: ing.id, name: ing.name, amount: ing.amount || 1, unit: ing.unit || "pièce(s)" }));
 
-  const ingredients = rawYieldIngs.map((yi) => ({
-    name: ingMap.get(yi.id) || yi.name || "Ingrédient",
-    quantity: Math.round(Number(yi.amount || 1) * 100) / 100,
-    unit: yi.unit || "pièce(s)"
-  }));
+  const ingredients = rawYieldIngs.map((yi) => {
+    const parsedAmount = parseHelloFreshIngredientAmount(yi.amount);
+    return {
+      name: ingMap.get(yi.id) || yi.name || "Ingrédient",
+      quantity: parsedAmount ? parsedAmount.quantity : 1,
+      unit: (parsedAmount && parsedAmount.unit) || yi.unit || "pièce(s)"
+    };
+  });
   const steps = (nextRecipe.steps || []).map((st) => {
     if (typeof st === "string") return formatStepWithTitleAndBullets(st, "");
     const rawStep = Array.isArray(st.instructions)
@@ -494,6 +497,27 @@ function parseNextRecipeToStructured(nextRecipe, fallbackTitle, fallbackImage) {
     nutrition: typeof popoteNormalizeNutrition === "function"
       ? popoteNormalizeNutrition(nextRecipe.nutrition || nextRecipe.nutritionInformation || nextRecipe.nutritionalInformation || nextRecipe.nutritionPerServing)
       : null
+  };
+}
+
+function parseHelloFreshIngredientAmount(value) {
+  const qualitative = String(value == null ? "" : value).match(/selon\s+le\s+go[uû]t|(?:à|au)\s+votre\s+go[uû]t|(?:à|au)\s+go[uû]t/i);
+  if (qualitative) return { quantity: null, unit: "selon le goût" };
+
+  const fractionValues = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅕": 0.2, "⅖": 0.4, "⅗": 0.6, "⅘": 0.8, "⅙": 1 / 6, "⅚": 5 / 6, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875 };
+  const text = String(value == null ? "" : value).trim();
+  const mixed = text.match(/^(\d+)\s+([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])$/);
+  if (mixed) return { quantity: Number(mixed[1]) + fractionValues[mixed[2]], unit: "" };
+  const fraction = text.match(/^(\d+)\s*\/\s*(\d+)$/);
+  if (fraction) return { quantity: Number(fraction[1]) / Number(fraction[2]), unit: "" };
+  if (Object.prototype.hasOwnProperty.call(fractionValues, text)) {
+    return { quantity: fractionValues[text], unit: "" };
+  }
+  const numeric = text.match(/^(\d+(?:[.,]\d+)?)(?:\s*(.*))?$/);
+  if (!numeric || !Number.isFinite(Number(numeric[1].replace(",", ".")))) return null;
+  return {
+    quantity: Number(numeric[1].replace(",", ".")),
+    unit: cleanText(numeric[2] || "")
   };
 }
 
@@ -520,16 +544,33 @@ function extractStructuredDomIngredients(containerRoot) {
     let name = line;
 
     if (parts.length >= 2) {
-      const qtyCandidate = parts[0];
-      const nameCandidate = parts.slice(1).join(" ");
-      const qMatch = qtyCandidate.match(/^(\d+(?:[.,]\d+)?|\d+\s*\/\s*\d+)\s*(.*)$/);
-      if (qMatch) {
-        const rawNum = qMatch[1].replace(/\s+/g, "");
-        quantity = rawNum.includes("/")
-          ? (Number(rawNum.split("/")[0]) / (Number(rawNum.split("/")[1]) || 1))
-          : Number(rawNum.replace(",", "."));
-        unit = cleanText(qMatch[2]) || "pièce(s)";
-        name = cleanText(nameCandidate.replace(/^[—\-–:]\s*/, ""));
+      const amountPartIndex = parts.findIndex(function(part) {
+        return parseHelloFreshIngredientAmount(part) !== null;
+      });
+      if (amountPartIndex !== -1) {
+        const parsedAmount = parseHelloFreshIngredientAmount(parts[amountPartIndex]);
+        quantity = parsedAmount.quantity;
+        unit = parsedAmount.unit || "pièce(s)";
+        name = cleanText(parts.filter(function(_part, index) { return index !== amountPartIndex; }).join(" "));
+      }
+    }
+
+    if (name === line) {
+      const inline = line.match(/^(\d+\s*\/\s*\d+|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]|\d+(?:[.,]\d+)?(?:\s+[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?)(?:\s*(g|kg|ml|cl|l|c\.\s*à\s*[sc]\.|pièce(?:s)?|gousse(?:s)?|sachet(?:s)?|botte(?:s)?|tranche(?:s)?)\b)?\s+(.+)$/i);
+      if (inline) {
+        const parsedAmount = parseHelloFreshIngredientAmount(inline[1]);
+        if (parsedAmount) {
+          quantity = parsedAmount.quantity;
+          unit = cleanText(inline[2] || "") || "pièce(s)";
+          name = cleanText(inline[3]);
+        }
+      } else {
+        const parsedAmount = parseHelloFreshIngredientAmount(line);
+        if (parsedAmount && parsedAmount.quantity === null) {
+          quantity = null;
+          unit = parsedAmount.unit;
+          name = cleanText(line.replace(/selon\s+le\s+go[uû]t|(?:à|au)\s+votre\s+go[uû]t|(?:à|au)\s+go[uû]t/i, ""));
+        }
       }
     }
 
@@ -538,7 +579,7 @@ function extractStructuredDomIngredients(containerRoot) {
     seen.add(key);
     results.push({
       name,
-      quantity: Math.round((quantity || 1) * 100) / 100,
+      quantity: quantity === null ? null : Math.round(quantity * 100) / 100,
       unit
     });
   }

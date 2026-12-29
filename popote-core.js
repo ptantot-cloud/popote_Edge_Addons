@@ -358,7 +358,7 @@ async function popoteStructureWithGemini(rawData, apiKey) {
     : "";
   const ingsHint = fallbackIngsArr.length > 0
     ? "\nIngrédients détectés (conserver ces quantités sans les recalculer) :\n" + fallbackIngsArr.map(function(i) {
-        return "- " + (i.quantity || 1) + " " + (i.unit || "") + " " + (i.name || "");
+        return "- " + (i.quantity == null ? "" : i.quantity + " ") + (i.unit || "") + " " + (i.name || "");
       }).join("\n")
     : "";
 
@@ -457,7 +457,7 @@ async function popoteStructureWithGemini(rawData, apiKey) {
     }
     return {
       name: (i && i.name) ? String(i.name).trim() : "Ingrédient",
-      quantity: Number(i && i.quantity) || 1,
+      quantity: i && i.quantity === null ? null : (Number(i && i.quantity) || 1),
       unit: (i && i.unit) ? String(i.unit).trim() : "pièce(s)",
       aisle: popoteGuessAisle(i && i.name)
     };
