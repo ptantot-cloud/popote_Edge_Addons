@@ -1080,7 +1080,12 @@ function mountModalComponent(containerRoot) {
   if (typeof popoteCheckRecipeExistsInDb === "function") {
     const h1 = containerRoot.querySelector("h1, h2") || document.querySelector("h1");
     const candidateTitle = cleanText(h1 ? h1.textContent : "");
-    popoteCheckRecipeExistsInDb({ title: candidateTitle, sourceUrl: window.location.href }, null, { forceRefresh: true })
+    const candidateIngredients = extractStructuredDomIngredients(containerRoot);
+    popoteCheckRecipeExistsInDb({
+      title: candidateTitle,
+      sourceUrl: window.location.href,
+      ingredients: candidateIngredients
+    }, null, { forceRefresh: true })
       .then(function(check) {
         const exists = Boolean(check && check.exists);
         const matchedTitle = check && check.matchedRecipe ? check.matchedRecipe.title : candidateTitle;
@@ -1132,7 +1137,12 @@ function mountRecipePageBar() {
 
   if (typeof popoteCheckRecipeExistsInDb === "function") {
     const candidateTitle = cleanText(anchor.textContent || "");
-    popoteCheckRecipeExistsInDb({ title: candidateTitle, sourceUrl: window.location.href }, null, { forceRefresh: true })
+    const candidateIngredients = extractStructuredDomIngredients(root);
+    popoteCheckRecipeExistsInDb({
+      title: candidateTitle,
+      sourceUrl: window.location.href,
+      ingredients: candidateIngredients
+    }, null, { forceRefresh: true })
       .then(function(check) {
         if (check && check.exists && bar.__popoteBtn) {
           setPopoteActionButtonState(
