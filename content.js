@@ -1592,21 +1592,20 @@ function mountStoreCardButtons() {
     const targets = findReplaceableTargetsInCard(card).filter(function(t) { return !isInsideModalDialog(t); });
 
     if (targets.length > 0 && targets[0].parentElement) {
-      const targetParent = targets[0].parentElement;
       targets[0].replaceWith(dbBadge);
       for (let i = 1; i < targets.length; i++) {
         targets[i].remove();
       }
-      if (targetParent !== card && targetParent !== fullCard && Array.from(targetParent.children).every(function(child) {
-        return child === dbBadge;
-      })) {
-        targetParent.remove();
-      }
+    } else {
+      fullCard.appendChild(dbBadge);
     }
-    fullCard.style.setProperty("height", "auto", "important");
-    fullCard.style.setProperty("min-height", "0", "important");
-    fullCard.style.setProperty("align-self", "start", "important");
-    fullCard.appendChild(dbBadge);
+    [card, fullCard].forEach(function(cardContainer) {
+      cardContainer.style.setProperty("height", "auto", "important");
+      cardContainer.style.setProperty("min-height", "0", "important");
+      cardContainer.style.setProperty("max-height", "none", "important");
+      cardContainer.style.setProperty("align-self", "start", "important");
+      cardContainer.style.setProperty("flex", "0 0 auto", "important");
+    });
     addedNewWrap = true;
   }
 
