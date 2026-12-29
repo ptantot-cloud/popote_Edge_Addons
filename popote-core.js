@@ -167,6 +167,26 @@ async function popoteResolveGeminiModel(apiKey) {
 }
 
 function popoteExtractIngredientsFromText(pageText) {
+  const fractionValues = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅕": 0.2, "⅖": 0.4, "⅗": 0.6, "⅘": 0.8, "⅙": 1 / 6, "⅚": 5 / 6, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875 };
+  const parseAmount = function(value) {
+    const text = String(value || "").trim();
+    const mixed = text.match(/^(\d+)\s+([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])$/);
+    if (mixed) return Number(mixed[1]) + fractionValues[mixed[2]];
+    if (Object.prototype.hasOwnProperty.call(fractionValues, text)) return fractionValues[text];
+    if (/^\d+\s*\/\s*\d+$/.test(text)) {
+      const parts = text.split("/");
+      return Number(parts[0]) / (Number(parts[1]) || 1);
+    }
+    return Number(text.replace(",", "."));
+  };
+  const normalizeIngredientName = function(name) {
+    return String(name || "").trim().replace(/^Amandes\b/i, function(match) {
+      return match[0] === "A" ? "Amande" : "amande";
+    });
+  };
+  const normalizeIngredientUnit = function(unit) {
+    return String(unit || "").trim().replace(/^sachet\(s\)$/i, "sachet");
+  };
   const lines = String(pageText || "")
     .split(/\r?\n/)
     .map(function(l) { return l.replace(/\s+/g, " ").trim(); })
@@ -182,29 +202,26 @@ function popoteExtractIngredientsFromText(pageText) {
     const cur = slice[i];
     if (/^(2\s*pers\.?|4\s*pers\.?|portions?|ingr[ée]dients?)$/i.test(cur)) continue;
     const next = slice[i + 1] || "";
-    const qtyUnit = next.match(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s*([a-zA-Zéèêàâîïôùûç().'-]+)?$/);
+    const amountPattern = "\\d+(?:\\s+[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]|\\d+\\s*\\/\\s*\\d+|\\d+(?:[.,]\\d+)?";
+    const qtyUnit = next.match(new RegExp("^(" + amountPattern + ")\\s*([a-zA-Zéèêàâîïôùûç().'-]+)?$"));
     if (qtyUnit && cur.length > 1 && !/^\d/.test(cur)) {
-      const q = qtyUnit[1].includes("/")
-        ? (Number(qtyUnit[1].split("/")[0]) / (Number(qtyUnit[1].split("/")[1]) || 1))
-        : Number(qtyUnit[1].replace(",", "."));
+      const q = parseAmount(qtyUnit[1]);
       out.push({
-        name: cur,
-        quantity: Math.round((q || 1) * 100) / 100,
-        unit: qtyUnit[2] || "pièce(s)",
+        name: normalizeIngredientName(cur),
+        quantity: Number.isFinite(q) ? Math.round(q * 100) / 100 : 1,
+        unit: normalizeIngredientUnit(qtyUnit[2] || "pièce(s)"),
         aisle: popoteGuessAisle(cur)
       });
       i++;
       continue;
     }
-    const inlineM = cur.match(/^(\d+(?:[.,]\d+)?|\d+\/\d+)\s*(g|kg|ml|cl|l|c\.\s*à\s*[sc]\.|pièce\(s\)|sachet\(s\)|gousse\(s\)|botte\(s\)|tranche\(s\))?\s+(?:de |d['’])?(.+)$/i);
+    const inlineM = cur.match(new RegExp("^(" + amountPattern + ")\\s*(g|kg|ml|cl|l|c\\.\\s*à\\s*[sc]\\.|pièce\\(s\\)|sachet\\(s\\)|gousse\\(s\\)|botte\\(s\\)|tranche\\(s\\))?\\s+(?:de |d['’])?(.+)$", "i"));
     if (inlineM) {
-      const q = inlineM[1].includes("/")
-        ? (Number(inlineM[1].split("/")[0]) / (Number(inlineM[1].split("/")[1]) || 1))
-        : Number(inlineM[1].replace(",", "."));
+      const q = parseAmount(inlineM[1]);
       out.push({
-        name: inlineM[3].trim(),
-        quantity: Math.round((q || 1) * 100) / 100,
-        unit: inlineM[2] || "pièce(s)",
+        name: normalizeIngredientName(inlineM[3]),
+        quantity: Number.isFinite(q) ? Math.round(q * 100) / 100 : 1,
+        unit: normalizeIngredientUnit(inlineM[2] || "pièce(s)"),
         aisle: popoteGuessAisle(inlineM[3])
       });
     }

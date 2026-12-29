@@ -471,9 +471,9 @@ function parseNextRecipeToStructured(nextRecipe, fallbackTitle, fallbackImage) {
   const ingredients = rawYieldIngs.map((yi) => {
     const parsedAmount = parseHelloFreshIngredientAmount(yi.amount);
     return {
-      name: ingMap.get(yi.id) || yi.name || "Ingrédient",
+      name: normalizeHelloFreshIngredientName(ingMap.get(yi.id) || yi.name || "Ingrédient"),
       quantity: parsedAmount ? parsedAmount.quantity : 1,
-      unit: (parsedAmount && parsedAmount.unit) || yi.unit || "pièce(s)"
+      unit: normalizeHelloFreshIngredientUnit((parsedAmount && parsedAmount.unit) || yi.unit || "pièce(s)")
     };
   });
   const steps = (nextRecipe.steps || []).map((st) => {
@@ -506,18 +506,39 @@ function parseHelloFreshIngredientAmount(value) {
 
   const fractionValues = { "½": 0.5, "⅓": 1 / 3, "⅔": 2 / 3, "¼": 0.25, "¾": 0.75, "⅕": 0.2, "⅖": 0.4, "⅗": 0.6, "⅘": 0.8, "⅙": 1 / 6, "⅚": 5 / 6, "⅛": 0.125, "⅜": 0.375, "⅝": 0.625, "⅞": 0.875 };
   const text = String(value == null ? "" : value).trim();
-  const mixed = text.match(/^(\d+)\s+([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])$/);
-  if (mixed) return { quantity: Number(mixed[1]) + fractionValues[mixed[2]], unit: "" };
-  const fraction = text.match(/^(\d+)\s*\/\s*(\d+)$/);
-  if (fraction) return { quantity: Number(fraction[1]) / Number(fraction[2]), unit: "" };
-  if (Object.prototype.hasOwnProperty.call(fractionValues, text)) {
-    return { quantity: fractionValues[text], unit: "" };
+  const amountWithUnit = text.match(/^(\d+(?:\s+[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]|\d+\s*\/\s*\d+|\d+(?:[.,]\d+)?)(?:\s+(.+))?$/);
+  if (!amountWithUnit) return null;
+  const amountText = amountWithUnit[1].trim();
+  const unit = cleanText(amountWithUnit[2] || "").replace(/^sachet\(s\)$/i, "sachet");
+  const mixed = amountText.match(/^(\d+)\s+([½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])$/);
+  if (mixed) return { quantity: Number(mixed[1]) + fractionValues[mixed[2]], unit: unit };
+  const fraction = amountText.match(/^(\d+)\s*\/\s*(\d+)$/);
+  if (fraction) return { quantity: Number(fraction[1]) / Number(fraction[2]), unit: unit };
+  if (Object.prototype.hasOwnProperty.call(fractionValues, amountText)) {
+    return { quantity: fractionValues[amountText], unit: unit };
   }
-  const numeric = text.match(/^(\d+(?:[.,]\d+)?)(?:\s*(.*))?$/);
-  if (!numeric || !Number.isFinite(Number(numeric[1].replace(",", ".")))) return null;
   return {
-    quantity: Number(numeric[1].replace(",", ".")),
-    unit: cleanText(numeric[2] || "")
+    quantity: Number(amountText.replace(",", ".")),
+    unit: unit
+  };
+}
+
+function normalizeHelloFreshIngredientName(name) {
+  return cleanText(name).replace(/^Amandes\b/i, function(match) {
+    return match[0] === "A" ? "Amande" : "amande";
+  });
+}
+
+function normalizeHelloFreshIngredientUnit(unit) {
+  return cleanText(unit).replace(/^sachet\(s\)$/i, "sachet");
+}
+
+function splitHelloFreshIngredientUnit(name, fallbackUnit) {
+  const match = String(name || "").match(/^(sachet(?:\(s\)|s)?)\s+(.+)$/i);
+  if (!match) return { name: normalizeHelloFreshIngredientName(name), unit: fallbackUnit };
+  return {
+    name: normalizeHelloFreshIngredientName(match[2]),
+    unit: normalizeHelloFreshIngredientUnit(match[1])
   };
 }
 
@@ -550,19 +571,24 @@ function extractStructuredDomIngredients(containerRoot) {
       if (amountPartIndex !== -1) {
         const parsedAmount = parseHelloFreshIngredientAmount(parts[amountPartIndex]);
         quantity = parsedAmount.quantity;
-        unit = parsedAmount.unit || "pièce(s)";
-        name = cleanText(parts.filter(function(_part, index) { return index !== amountPartIndex; }).join(" "));
+        unit = normalizeHelloFreshIngredientUnit(parsedAmount.unit || "pièce(s)");
+        const nameAndUnit = splitHelloFreshIngredientUnit(
+          parts.filter(function(_part, index) { return index !== amountPartIndex; }).join(" "),
+          unit
+        );
+        name = nameAndUnit.name;
+        unit = nameAndUnit.unit;
       }
     }
 
     if (name === line) {
-      const inline = line.match(/^(\d+\s*\/\s*\d+|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]|\d+(?:[.,]\d+)?(?:\s+[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?)(?:\s*(g|kg|ml|cl|l|c\.\s*à\s*[sc]\.|pièce(?:s)?|gousse(?:s)?|sachet(?:s)?|botte(?:s)?|tranche(?:s)?)\b)?\s+(.+)$/i);
+      const inline = line.match(/^(\d+\s*\/\s*\d+|[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞]|\d+(?:[.,]\d+)?(?:\s+[½⅓⅔¼¾⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])?)(?:\s*(g|kg|ml|cl|l|c\.\s*à\s*[sc]\.|pièce(?:\(s\)|s)?|gousse(?:\(s\)|s)?|sachet(?:\(s\)|s)?|botte(?:\(s\)|s)?|tranche(?:\(s\)|s)?))?\s+(.+)$/i);
       if (inline) {
         const parsedAmount = parseHelloFreshIngredientAmount(inline[1]);
         if (parsedAmount) {
           quantity = parsedAmount.quantity;
-          unit = cleanText(inline[2] || "") || "pièce(s)";
-          name = cleanText(inline[3]);
+          unit = normalizeHelloFreshIngredientUnit(inline[2] || "pièce(s)");
+          name = normalizeHelloFreshIngredientName(inline[3]);
         }
       } else {
         const parsedAmount = parseHelloFreshIngredientAmount(line);
