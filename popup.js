@@ -132,10 +132,17 @@ async function getActiveHelloFreshData() {
 }
 
 let pendingPopupDuplicate = null;
+let pendingPopupSimilar = null;
 
 function hideDuplicateChoice() {
   pendingPopupDuplicate = null;
   const box = document.getElementById("dup-choice-box");
+  if (box) box.style.display = "none";
+}
+
+function hideSimilarChoice() {
+  pendingPopupSimilar = null;
+  const box = document.getElementById("similar-choice-box");
   if (box) box.style.display = "none";
 }
 
@@ -144,6 +151,21 @@ function showDuplicateChoice(recipe, existingTitle, cfg) {
   const box = document.getElementById("dup-choice-box");
   const txt = document.getElementById("dup-choice-text");
   if (txt) txt.textContent = "« " + (existingTitle || recipe.title) + " » existe déjà. Voulez-vous remplacer la recette existante ?";
+  if (box) box.style.display = "block";
+}
+
+function showSimilarChoice(recipe, similarRecipes, cfg) {
+  pendingPopupSimilar = { recipe: recipe, cfg: cfg };
+  const box = document.getElementById("similar-choice-box");
+  const txt = document.getElementById("similar-choice-text");
+  const titles = similarRecipes.map(function(match) {
+    const existing = match.recipe || {};
+    const reasons = [];
+    if (match.titleScore >= 0.67) reasons.push("titre proche");
+    if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+    return "« " + (existing.title || existing.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
+  });
+  if (txt) txt.textContent = "⚠️ Recette possiblement similaire à " + titles.join(", ") + ". Vérifiez avant de l'ajouter.";
   if (box) box.style.display = "block";
 }
 
@@ -188,6 +210,7 @@ document.addEventListener("click", async function(e) {
   if (importBtn) {
     e.preventDefault();
     hideDuplicateChoice();
+    hideSimilarChoice();
     importBtn.disabled = true;
     try {
       const cfg = saveSettingsFromForm();
@@ -201,6 +224,9 @@ document.addEventListener("click", async function(e) {
         setPopupImportButtonInDb(true, res.syncInfo.existingRecipe || res.recipe);
         showDuplicateChoice(res.recipe, res.syncInfo.existingRecipe ? res.syncInfo.existingRecipe.title : res.recipe.title, cfg);
         setStatus("⚠️ Doublon détecté : confirmez pour remplacer.", false);
+      } else if (res.syncInfo && res.syncInfo.similarFound) {
+        showSimilarChoice(res.recipe, res.syncInfo.similarRecipes, cfg);
+        setStatus("⚠️ Une recette proche a été trouvée. Vérifiez avant de continuer.", false);
       } else {
         setPopupImportButtonInDb(true, res.syncInfo.recipe || res.recipe);
         setStatus("✅ « " + res.recipe.title + " » envoyée (4 parts · " + res.recipe.steps.length + " étapes) !");
@@ -210,6 +236,35 @@ document.addEventListener("click", async function(e) {
     } finally {
       importBtn.disabled = false;
     }
+    return;
+  }
+
+  const similarAddBtn = e.target.closest("#btn-similar-add");
+  if (similarAddBtn) {
+    e.preventDefault();
+    if (!pendingPopupSimilar) return;
+    const payload = pendingPopupSimilar;
+    hideSimilarChoice();
+    const mainBtn = document.getElementById("btn-import");
+    if (mainBtn) mainBtn.disabled = true;
+    try {
+      setStatus("Ajout de la recette après confirmation...");
+      const saved = await popotePushRecipeToFirestore(payload.recipe, payload.cfg, { allowSimilar: true });
+      setPopupImportButtonInDb(true, saved.recipe || payload.recipe);
+      setStatus("✅ « " + payload.recipe.title + " » ajoutée malgré la suspicion.");
+    } catch (err) {
+      setStatus("❌ " + (err && err.message ? err.message : err), true);
+    } finally {
+      if (mainBtn) mainBtn.disabled = false;
+    }
+    return;
+  }
+
+  const similarCancelBtn = e.target.closest("#btn-similar-cancel");
+  if (similarCancelBtn) {
+    e.preventDefault();
+    hideSimilarChoice();
+    setStatus("Ajout annulé : la recette similaire a été conservée.");
     return;
   }
 
