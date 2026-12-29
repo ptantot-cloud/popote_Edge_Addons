@@ -1574,8 +1574,6 @@ function mountStoreCardButtons() {
   let addedNewWrap = false;
 
   for (const card of cards) {
-    if (card.querySelector(".popote-card-db-badge")) continue;
-
     let fullCard = card;
     if (!fullCard.querySelector('a[href*="/recipes/"], a[href*="/recipe/"]')) {
       let up = fullCard.parentElement;
@@ -1589,32 +1587,26 @@ function mountStoreCardButtons() {
     }
 
     if (isInsideModalDialog(card) || isInsideModalDialog(fullCard)) continue;
+    if (fullCard.querySelector(".popote-card-db-badge")) continue;
     const dbBadge = createPopoteDbBadge("popote-card-db-badge");
     const targets = findReplaceableTargetsInCard(card).filter(function(t) { return !isInsideModalDialog(t); });
 
     if (targets.length > 0 && targets[0].parentElement) {
       const targetParent = targets[0].parentElement;
-      if (targetParent !== card) {
-        targetParent.style.setProperty("width", "100%", "important");
-        targetParent.style.setProperty("max-width", "100%", "important");
-        targetParent.style.setProperty("flex-direction", "column", "important");
-        targetParent.style.setProperty("align-items", "stretch", "important");
-      }
       targets[0].replaceWith(dbBadge);
       for (let i = 1; i < targets.length; i++) {
         targets[i].remove();
       }
-    } else {
-      card.appendChild(dbBadge);
+      if (targetParent !== card && targetParent !== fullCard && Array.from(targetParent.children).every(function(child) {
+        return child === dbBadge;
+      })) {
+        targetParent.remove();
+      }
     }
-    addedNewWrap = true;
-  }
-
-  const remainingProductAddBtns = Array.from(document.querySelectorAll('[data-test-id="product-add-button"], [data-test-id*="product-add-button"], [class*="product-add-button"]'))
-    .filter(function(el) { return el.parentElement && !el.closest(".popote-db-badge, .popote-card-wrap, #popote-modal-bar, #popote-recipe-bar, .popote-box-banner") && !isInsideModalDialog(el); });
-  for (const btnEl of remainingProductAddBtns) {
-    const dbBadge = createPopoteDbBadge("popote-card-db-badge");
-    btnEl.replaceWith(dbBadge);
+    fullCard.style.setProperty("height", "auto", "important");
+    fullCard.style.setProperty("min-height", "0", "important");
+    fullCard.style.setProperty("align-self", "start", "important");
+    fullCard.appendChild(dbBadge);
     addedNewWrap = true;
   }
 
