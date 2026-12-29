@@ -169,7 +169,7 @@ function showSimilarPreview(similarRecipes) {
     const existing = match.recipe || {};
     const reasons = [];
     if (match.titleScore >= 0.67) reasons.push("titre proche");
-    if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+    if (match.ingredientScore >= 0.75) reasons.push("ingrédients principaux proches");
     return "« " + (existing.title || existing.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
   });
   if (txt) txt.textContent = "⚠️ Recette possiblement similaire à " + titles.join(", ") + ".";
@@ -193,7 +193,7 @@ function showSimilarChoice(recipe, similarRecipes, cfg) {
     const existing = match.recipe || {};
     const reasons = [];
     if (match.titleScore >= 0.67) reasons.push("titre proche");
-    if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+    if (match.ingredientScore >= 0.75) reasons.push("ingrédients principaux proches");
     return "« " + (existing.title || existing.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
   });
   if (txt) txt.textContent = "⚠️ Recette possiblement similaire à " + titles.join(", ") + ". Vérifiez avant de l'ajouter.";

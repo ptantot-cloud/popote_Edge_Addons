@@ -746,7 +746,7 @@ function describePopoteSimilarRecipes(similarRecipes) {
     const recipe = match.recipe || {};
     const reasons = [];
     if (match.titleScore >= 0.67) reasons.push("titre proche");
-    if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+    if (match.ingredientScore >= 0.75) reasons.push("ingrédients principaux proches");
     return "« " + (recipe.title || recipe.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
   }).join(", ") + ".";
 }
@@ -782,7 +782,7 @@ function attachDuplicateConfirmation(opts) {
       const recipe = match.recipe || {};
       const reasons = [];
       if (match.titleScore >= 0.67) reasons.push("titre proche");
-      if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+      if (match.ingredientScore >= 0.75) reasons.push("ingrédients principaux proches");
       return "« " + (recipe.title || recipe.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
     });
     dupText.textContent = "⚠️ Recette possiblement similaire à " + titles.join(", ") + ". L'ajouter quand même ?";

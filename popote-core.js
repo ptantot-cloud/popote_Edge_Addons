@@ -579,32 +579,55 @@ function popoteRecipeIngredientNames(recipe) {
     .filter(Boolean);
 }
 
+const POPOTE_SUPPORTING_INGREDIENTS = new Set([
+  "ail", "beurre", "bouillon", "cannelle", "coriandre", "cumin", "eau", "echalote",
+  "herbe", "huile", "laurier", "muscade", "oignon", "origan", "paprika", "persil",
+  "poivre", "romarin", "sel", "thym", "vinaigre"
+]);
+
+function popoteMainRecipeIngredientNames(recipe) {
+  return popoteRecipeIngredientNames(recipe).filter(function(name) {
+    return !popoteSimilarityTokens(name).some(function(token) {
+      return POPOTE_SUPPORTING_INGREDIENTS.has(token);
+    });
+  });
+}
+
 function popoteFindSimilarRecipesInList(existingRecipes, candidate) {
   const candidateTitle = popoteSimilarityTokens(candidate && (candidate.title || candidate.name));
-  const candidateIngredients = popoteRecipeIngredientNames(candidate);
+  const candidateIngredients = popoteMainRecipeIngredientNames(candidate);
   return (Array.isArray(existingRecipes) ? existingRecipes : []).map(function(recipe) {
     const titleOverlap = popoteSimilarityTokenOverlap(
       candidateTitle,
       popoteSimilarityTokens(recipe && (recipe.title || recipe.name))
     );
-    let ingredientMatches = 0;
-    const existingIngredients = popoteRecipeIngredientNames(recipe);
-    candidateIngredients.forEach(function(candidateIngredient) {
+    const existingIngredients = popoteMainRecipeIngredientNames(recipe);
+    const ingredientPairs = [];
+    candidateIngredients.forEach(function(candidateIngredient, candidateIndex) {
       const candidateTokens = popoteSimilarityTokens(candidateIngredient);
-      if (candidateTokens.length < 1) return;
-      const found = existingIngredients.some(function(existingIngredient) {
+      existingIngredients.forEach(function(existingIngredient, existingIndex) {
         const overlap = popoteSimilarityTokenOverlap(candidateTokens, popoteSimilarityTokens(existingIngredient));
-        return overlap.shared >= 1 && overlap.containment >= 0.6;
+        if (overlap.shared >= 1 && overlap.containment >= 0.6) {
+          ingredientPairs.push({ candidateIndex: candidateIndex, existingIndex: existingIndex, score: overlap.containment });
+        }
       });
-      if (found) ingredientMatches += 1;
     });
-    const ingredientContainment = Math.min(candidateIngredients.length, existingIngredients.length)
-      ? ingredientMatches / Math.min(candidateIngredients.length, existingIngredients.length)
+    ingredientPairs.sort(function(a, b) { return b.score - a.score; });
+    const matchedCandidateIngredients = new Set();
+    const matchedExistingIngredients = new Set();
+    ingredientPairs.forEach(function(pair) {
+      if (matchedCandidateIngredients.has(pair.candidateIndex) || matchedExistingIngredients.has(pair.existingIndex)) return;
+      matchedCandidateIngredients.add(pair.candidateIndex);
+      matchedExistingIngredients.add(pair.existingIndex);
+    });
+    const ingredientMatches = matchedCandidateIngredients.size;
+    const ingredientContainment = Math.max(candidateIngredients.length, existingIngredients.length)
+      ? ingredientMatches / Math.max(candidateIngredients.length, existingIngredients.length)
       : 0;
     const titleMatch = titleOverlap.shared >= 2 && titleOverlap.containment >= 0.67;
-    const ingredientsAvailable = candidateIngredients.length >= 3 && existingIngredients.length >= 3;
-    const ingredientMatch = ingredientMatches >= 2 && ingredientContainment >= 0.3;
-    if (!titleMatch || (ingredientsAvailable && !ingredientMatch)) return null;
+    const ingredientsAvailable = candidateIngredients.length >= 2 && existingIngredients.length >= 2;
+    const ingredientMatch = ingredientMatches >= 2 && ingredientContainment >= 0.75;
+    if (!titleMatch || !ingredientsAvailable || !ingredientMatch) return null;
     return {
       recipe: recipe,
       titleScore: titleOverlap.containment,
