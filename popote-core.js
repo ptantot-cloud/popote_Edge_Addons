@@ -838,7 +838,13 @@ async function popoteCheckRecipeExistsInDb(candidate, cfg, options) {
   const activeCfg = cfg || (await popoteGetSavedCfgAsync());
   const existingRecipes = await popoteFetchHouseholdRecipes(activeCfg, { forceRefresh: !!opts.forceRefresh });
   const matched = popoteFindMatchingRecipeInList(existingRecipes, candidate);
-  return { exists: !!matched, matchedRecipe: matched || null, recipes: existingRecipes };
+  const similarRecipes = matched ? [] : popoteFindSimilarRecipesInList(existingRecipes, candidate);
+  return {
+    exists: !!matched,
+    matchedRecipe: matched || null,
+    similarRecipes: similarRecipes,
+    recipes: existingRecipes
+  };
 }
 
 async function popotePushRecipeToFirestore(recipe, cfg, options) {

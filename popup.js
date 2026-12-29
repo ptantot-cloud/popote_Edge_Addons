@@ -121,12 +121,14 @@ async function getActiveHelloFreshData() {
   }
   try {
     const cfg = await popoteGetSavedCfgAsync();
+    const extractedIngredients = res.extracted.structured?.ingredients || res.extracted.domIngredients || [];
     const check = await popoteCheckRecipeExistsInDb(
-      { title: res.extracted.title, sourceUrl: res.extracted.url },
+      { title: res.extracted.title, sourceUrl: res.extracted.url, ingredients: extractedIngredients },
       cfg,
       { forceRefresh: true }
     );
     setPopupImportButtonInDb(check.exists, check.matchedRecipe);
+    showSimilarPreview(check.similarRecipes || []);
   } catch (e) {}
   return res.extracted;
 }
@@ -144,6 +146,24 @@ function hideSimilarChoice() {
   pendingPopupSimilar = null;
   const box = document.getElementById("similar-choice-box");
   if (box) box.style.display = "none";
+}
+
+function showSimilarPreview(similarRecipes) {
+  const box = document.getElementById("similar-preview-box");
+  const txt = document.getElementById("similar-preview-text");
+  if (!similarRecipes.length) {
+    if (box) box.style.display = "none";
+    return;
+  }
+  const titles = similarRecipes.map(function(match) {
+    const existing = match.recipe || {};
+    const reasons = [];
+    if (match.titleScore >= 0.67) reasons.push("titre proche");
+    if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+    return "« " + (existing.title || existing.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
+  });
+  if (txt) txt.textContent = "⚠️ Recette possiblement similaire à " + titles.join(", ") + ".";
+  if (box) box.style.display = "block";
 }
 
 function showDuplicateChoice(recipe, existingTitle, cfg) {

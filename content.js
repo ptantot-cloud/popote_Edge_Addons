@@ -732,6 +732,16 @@ function setPopoteActionButtonState(btn, exists, opts) {
   }
 }
 
+function describePopoteSimilarRecipes(similarRecipes) {
+  return "⚠️ Recette possiblement similaire à " + similarRecipes.map(function(match) {
+    const recipe = match.recipe || {};
+    const reasons = [];
+    if (match.titleScore >= 0.67) reasons.push("titre proche");
+    if (match.ingredientScore >= 0.6) reasons.push("ingrédients proches");
+    return "« " + (recipe.title || recipe.name || "Recette sans titre") + " » (" + reasons.join(" et ") + ")";
+  }).join(", ") + ".";
+}
+
 function attachDuplicateConfirmation(opts) {
   const { dupBox, dupText, btnUpdate, btnCancel, statusSpan, actionBtn, actionBtnOpts, onDone } = opts;
   let pendingDup = null;
@@ -926,6 +936,15 @@ function setPopoteDbBadgeState(badge, exists, opts) {
   if (!badge) return;
   const options = opts || {};
   const matchedTitle = options.matchedTitle || "";
+  if (!exists && options.similarRecipes && options.similarRecipes.length > 0) {
+    badge.dataset.popoteInDb = "similar";
+    badge.style.setProperty("background", "#fffbeb", "important");
+    badge.style.setProperty("border-color", "#fcd34d", "important");
+    badge.style.setProperty("color", "#92400e", "important");
+    badge.textContent = "⚠️ Recette possiblement similaire";
+    badge.title = describePopoteSimilarRecipes(options.similarRecipes);
+    return;
+  }
   if (exists) {
     const updatedAt = options.matchedRecipe?.updatedAt
       || options.matchedRecipe?.modifiedAt
@@ -1060,9 +1079,14 @@ function mountModalComponent(containerRoot) {
         Array.from(containerRoot.querySelectorAll(".popote-modal-db-badge")).forEach(function(b) {
           setPopoteDbBadgeState(b, exists, {
             matchedTitle: matchedTitle,
-            matchedRecipe: check && check.matchedRecipe
+            matchedRecipe: check && check.matchedRecipe,
+            similarRecipes: check && check.similarRecipes
           });
         });
+        if (!exists && check && check.similarRecipes && check.similarRecipes.length > 0) {
+          const status = bar.querySelector("#popote-modal-status");
+          if (status) status.textContent = describePopoteSimilarRecipes(check.similarRecipes);
+        }
       })
       .catch(function() {});
   }
@@ -1100,6 +1124,9 @@ function mountRecipePageBar() {
               matchedRecipe: check.matchedRecipe
             })
           );
+        } else if (check && check.similarRecipes && check.similarRecipes.length > 0) {
+          const status = bar.querySelector("#popote-recipe-status");
+          if (status) status.textContent = describePopoteSimilarRecipes(check.similarRecipes);
         }
       })
       .catch(function() {});
