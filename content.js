@@ -124,15 +124,25 @@ function isRecipeDetailPage() {
 function getCurrentServingsFromScope(scopeRoot) {
   const scope = scopeRoot || document;
   const activeEls = Array.from(scope.querySelectorAll(
-    'button[aria-pressed="true"], [role="radio"][aria-checked="true"], [data-test-id*="serving"][aria-pressed="true"], [class*="active" i], [class*="selected" i]'
+    'button[aria-pressed="true"], button[aria-checked="true"], [role="radio"][aria-checked="true"], [data-test-id*="serving"][aria-pressed="true"], [aria-selected="true"], [data-state="checked"], [class*="active" i], [class*="selected" i]'
   ));
   for (const el of activeEls) {
     if (el.closest(".popote-card-wrap, #popote-modal-bar, #popote-recipe-bar, .popote-box-banner")) continue;
-    const t = cleanText(el.getAttribute("aria-label") || el.textContent || "");
+    const t = cleanText([
+      el.getAttribute("aria-label"),
+      el.innerText || el.textContent,
+      el.getAttribute("data-test-id")
+    ].filter(Boolean).join(" "));
     const m = t.match(/\b([246])\b/);
     if (m) return Number(m[1]);
   }
   return null;
+}
+
+function isFourServingLabel(value) {
+  const text = cleanText(value).toLowerCase();
+  return /^(?:4|4\s*(?:pers(?:onnes?)?\.?|personnes|portions?|servings?))$/i.test(text)
+    || /\b4\s*(?:pers(?:onnes?)?\.?|personnes|portions?|servings?)\b/i.test(text);
 }
 
 async function ensureFourServingsSelected(containerRoot) {
@@ -150,15 +160,15 @@ async function ensureFourServingsSelected(containerRoot) {
     const ariaLabel = cleanText(el.getAttribute("aria-label") || "").toLowerCase();
     const txt = cleanText(el.innerText || el.textContent || "").toLowerCase();
     const looksLikeServingControl =
-      /serving|portion|pers/i.test(testId) ||
-      /serving|portion|pers/i.test(ariaLabel) ||
-      /^(4|4\s*pers\.?|4\s*portions?|4\s*servings?)$/i.test(txt);
+      /serving|portion|pers|person/i.test(testId) ||
+      /serving|portion|pers|person/i.test(ariaLabel) ||
+      isFourServingLabel(txt);
     if (!looksLikeServingControl) return false;
-    return /\b4\b/.test(txt) || /\b4\b/.test(ariaLabel) || /4[-_]?servings?|4[-_]?portions?/.test(testId);
+    return isFourServingLabel(txt) || isFourServingLabel(ariaLabel) || /4[-_]?servings?|4[-_]?portions?|4[-_]?persons?/.test(testId);
   });
 
   if (!targetBtn) {
-    return { clicked: false, servings: getCurrentServingsFromScope(scope) };
+    throw new Error("Impossible de trouver le bouton « 4 personnes » sur cette recette HelloFresh.");
   }
 
   const pressed = targetBtn.getAttribute("aria-pressed") || targetBtn.getAttribute("aria-checked");
@@ -169,10 +179,16 @@ async function ensureFourServingsSelected(containerRoot) {
   try {
     targetBtn.scrollIntoView({ block: "nearest", behavior: "instant" });
     targetBtn.click();
-    await new Promise((r) => setTimeout(r, 350));
-    return { clicked: true, servings: getCurrentServingsFromScope(scope) || 4 };
+    for (let attempt = 0; attempt < 10; attempt++) {
+      await new Promise((r) => setTimeout(r, 150));
+      if (getCurrentServingsFromScope(scope) === 4) {
+        return { clicked: true, servings: 4 };
+      }
+    }
+    throw new Error("HelloFresh n'a pas confirmé la sélection de « 4 personnes ».");
   } catch (e) {
-    return { clicked: false, servings: getCurrentServingsFromScope(scope) };
+    if (e instanceof Error && e.message.indexOf("HelloFresh n'a pas confirmé") === 0) throw e;
+    throw new Error("Impossible de sélectionner « 4 personnes » sur cette recette HelloFresh.");
   }
 }
 
